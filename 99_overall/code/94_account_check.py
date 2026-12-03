@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 import functools
+import sys
+sys.path.insert(0, '/home/baspring/.claude/skills/efficiency')
+import chrome_tuned
 import http.server
 import os
 import shutil
@@ -64,7 +67,7 @@ def main():
         step('server starts', wait_up(API))
 
         with sync_playwright() as p:
-            b = p.chromium.launch()
+            b = chrome_tuned.launch(p)
             errors = []
 
             def device():

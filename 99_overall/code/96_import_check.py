@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 import functools
+import sys
+sys.path.insert(0, '/home/baspring/.claude/skills/efficiency')
+import chrome_tuned
 import http.server
 import json
 import os
@@ -31,7 +34,7 @@ def main():
         bad += not ok
         print('PASS' if ok else 'FAIL', name, f'({note})' if note else '', flush=True)
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = chrome_tuned.launch(p)
         pg = b.new_page(viewport={'width': 1440, 'height': 1000})
         errors, alerts = [], []
         pg.on('pageerror', lambda e: errors.append(str(e)))

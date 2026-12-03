@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 import json
+import sys
+sys.path.insert(0, '/home/baspring/.claude/skills/efficiency')
+import chrome_tuned
 import os
 import sys
 
@@ -21,7 +24,7 @@ def record(pg, name):
 
 def main():
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = chrome_tuned.launch(p)
         ctx = b.new_context(viewport={'width': 1400, 'height': 900})
         pg = ctx.new_page()
         pg.goto(START, wait_until='networkidle', timeout=60000)

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 import functools
+import sys
+sys.path.insert(0, '/home/baspring/.claude/skills/efficiency')
+import chrome_tuned
 import http.server
 import os
 import sys
@@ -33,7 +36,7 @@ def main():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f'http://127.0.0.1:{srv.server_address[1]}/'
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = chrome_tuned.launch(p)
         pg = b.new_page()
         pg.add_init_script("localStorage.setItem('horizon-mode', 'local')")
         errors = []
