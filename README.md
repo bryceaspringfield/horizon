@@ -36,3 +36,8 @@ Choose **Use without an account, on this device only** and then **Skip the setup
 | [`40_sync_server/`](40_sync_server/) | Optional account and sync server |
 
 See the [data sources](.claude/context/sources.md) and [Unlicense](LICENSE).
+
+## License
+
+- [PolyForm Noncommercial 1.0.0](LICENSE.md): people, nonprofits, schools, public research, and government bodies may use, copy, change, and share it; commercial use is not allowed.
+- Credit is appreciated but not required.
