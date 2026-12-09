@@ -56,7 +56,7 @@ def main():
                     print(f'  monte carlo {method}: ' + ' | '.join(stats.split('\n')[:4]))
                     pg.screenshot(path=os.path.join(OUT, f'{name}_{method}.png'), full_page=True)
             if name == 'optimize':
-                pg.click('text=Search'); pg.wait_for_selector('text=Best strategies', timeout=120000); pg.wait_for_timeout(500)
+                pg.click('text=Search'); pg.wait_for_selector('text=Best strategies', timeout=120000); chrome_tuned.settle(pg, 'main tbody tr', 500, state='visible')
                 print('  optimizer best: ' + pg.locator('main tbody tr').first.inner_text().replace(chr(9), ' | ')[:200])
             if name == 'compare':
                 for box in pg.query_selector_all('main input[type=checkbox]'):
@@ -70,17 +70,17 @@ def main():
             bad += len(errors)
             pg.screenshot(path=os.path.join(OUT, f'{name}.png'), full_page=True)
         errors.clear()
-        pg.goto(f'{url}people'); pg.wait_for_timeout(1500)
-        pg.click('button:has-text("☆ Main")'); pg.wait_for_timeout(300)
+        pg.goto(f'{url}people'); chrome_tuned.settle(pg, 'button:has-text("Main")', 1500, state='visible')
+        pg.click('button:has-text("☆ Main")'); chrome_tuned.settle(pg, 'button:has-text("★ Main")', 300, state='visible')
         main_ok = pg.locator('button:has-text("★ Main")').count() == 1
-        pg.goto(f'{url}strategy'); pg.wait_for_timeout(1500)
+        pg.goto(f'{url}strategy'); chrome_tuned.settle(pg, 'section.card:has(h3:has-text("Scheduled transfers"))', 1500, state='visible')
         card = pg.locator('section.card:has(h3:has-text("Scheduled transfers"))')
-        card.locator('button:has-text("+ Add")').click(); pg.wait_for_timeout(500)
+        card.locator('button:has-text("+ Add")').click(); chrome_tuned.settle(pg, 'section.card:has(h3:has-text("Scheduled transfers")) details.item', 500, state='visible')
         transfer_ok = card.locator('details.item').count() == 1
-        pg.goto(f'{url}assumptions'); pg.wait_for_timeout(1500)
-        fld = pg.locator('.field:has(> span:text-is("Tax model"))').first; (fld.locator('.ddbtn').click() if fld.locator('.ddbtn').count() else None); fld.locator('[data-value="flat"]').click(); pg.wait_for_timeout(500)
+        pg.goto(f'{url}assumptions'); chrome_tuned.settle(pg, '.field:has(> span:text-is("Tax model"))', 1500, state='visible')
+        fld = pg.locator('.field:has(> span:text-is("Tax model"))').first; (fld.locator('.ddbtn').click() if fld.locator('.ddbtn').count() else None); fld.locator('[data-value="flat"]').click(); chrome_tuned.settle(pg, 'text=Flat rate', 500)
         flat_ok = pg.locator('text=Flat rate').count() >= 1
-        pg.goto(f'{url}report'); pg.wait_for_timeout(2500)
+        pg.goto(f'{url}report'); chrome_tuned.settle(pg, 'text=Lifetime taxes', 2500, state='visible')
         report_ok = pg.locator('button:has-text("Print or save as PDF")').count() == 1 and pg.locator('text=Lifetime taxes').count() >= 1
         pg.emulate_media(media='print'); pg.screenshot(path=os.path.join(OUT, 'report_print.png'), full_page=True)
         nav_hidden = not pg.locator('nav').is_visible()
@@ -89,7 +89,7 @@ def main():
         for e in errors[:5]:
             print('   ERROR', e[:300])
         bad += len(errors) + sum(not x for x in (main_ok, transfer_ok, flat_ok, report_ok, nav_hidden))
-        pg.goto(url); pg.wait_for_timeout(1500)
+        pg.goto(url); chrome_tuned.settle(pg, 'nav a', 1500, state='visible')
         hrefs = pg.eval_on_selector_all('nav a', 'as => as.map(a => a.getAttribute("href"))')
         hashed = [h for h in hrefs if not h or '#' in h]
         lockbtn = pg.locator('.topbar .pill:has-text("Set a password")').count()
@@ -115,11 +115,11 @@ def main():
         su.locator('label.field:has-text("Yearly living expenses") input').fill('50000')
         su.click('button:has-text("Next")')
         summary = su.inner_text('.setupsummary')
-        su.click('button:has-text("Create my plan")'); su.wait_for_selector('nav'); su.wait_for_timeout(1500)
+        su.click('button:has-text("Create my plan")'); su.wait_for_selector('nav'); chrome_tuned.settle(su, '.topbar .sub', 1500, state='visible')
         sub_line = su.inner_text('.topbar .sub')
-        su.goto(f'{url}accounts'); su.wait_for_timeout(1500)
+        su.goto(f'{url}accounts'); chrome_tuned.settle(su, 'main .card', 1500, state='visible')
         acct = su.inner_text('main')
-        su.reload(); su.wait_for_timeout(1500)
+        su.reload(); chrome_tuned.settle(su, 'nav', 1500, state='visible')
         kept = su.locator('nav').count() == 1 and su.locator('text=Welcome to Horizon').count() == 0
         ok = ('Age 40, salary $95,000' in summary and 'Avery' in sub_line and '80000' in su.content() and 'Brokerage' not in acct and kept and not serr)
         print(f"setup: summary has the answers: {'Age 40, salary $95,000' in summary}; plan for {sub_line!r}; no example accounts: {'Brokerage' not in acct}; kept after reload: {kept}; errors: {len(serr)}")
@@ -140,15 +140,15 @@ def main():
                 wide.append(f'{name} (+{over}px)')
             if name in ('dashboard', 'accounts', 'cashflow', 'montecarlo', 'fire', 'events'):
                 ph.screenshot(path=os.path.join(OUT, f'phone_{name}.png'), full_page=True)
-        ph.goto(f'{url}'); ph.reload(); ph.wait_for_timeout(1500)
-        ph.click('.mobilebar button'); ph.wait_for_timeout(500)
+        ph.goto(f'{url}'); ph.reload(); chrome_tuned.settle(ph, '.mobilebar button', 1500, state='visible')
+        ph.click('.mobilebar button'); chrome_tuned.settle(ph, 'nav', 500, state='visible')
         ph.screenshot(path=os.path.join(OUT, 'phone_menu.png'))
-        ph.click('nav a:has-text("Taxes and health")'); ph.wait_for_timeout(800)
+        ph.click('nav a:has-text("Taxes and health")'); chrome_tuned.settle(ph, 'main h2:has-text("Taxes and health")', 800)
         drawer_ok = 'Taxes and health' in ph.inner_text('main h2')
         print(f'phone: {len(perr)} errors; pages wider than the screen: {", ".join(wide) or "none"}; menu drawer leads to a page: {drawer_ok}')
         bad += len(perr) + len(wide) + (0 if drawer_ok else 1)
         print('dashboard stats:', pg.goto(f'{url}') and '', end='')
-        pg.reload(); pg.wait_for_timeout(1200)
+        pg.reload(); chrome_tuned.settle(pg, '.stats', 1200, state='visible')
         print(' | '.join(pg.inner_text('.stats').split('\n')))
         b.close()
     srv.shutdown()
