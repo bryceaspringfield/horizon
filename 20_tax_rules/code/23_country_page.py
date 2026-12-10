@@ -2,7 +2,6 @@
 import csv
 import html
 import sys
-import time
 
 rows = list(csv.DictReader(open('/home/baspring/projects/independent/horizon/20_tax_rules/output/country_order.csv')))
 ok = rows
