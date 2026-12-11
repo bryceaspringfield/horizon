@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react';
-import { AccountsPage, AssumptionsPage, ExpensesPage, IncomePage, MilestonesPage, PeoplePage, StrategyPage, TaxHealthPage, EventsPage } from './pages/Editors';
+import { AccountsPage } from './pages/Accounts';
+import { AssumptionsPage } from './pages/Assumptions';
+import { EventsPage } from './pages/Events';
+import { ExpensesPage } from './pages/Expenses';
+import { IncomePage } from './pages/Income';
+import { MilestonesPage } from './pages/Milestones';
+import { PeoplePage } from './pages/People';
+import { StrategyPage } from './pages/Strategy';
+import { TaxHealthPage } from './pages/TaxHealth';
 import { TermsPage } from './pages/Terms';
 import { Setup } from './pages/Setup';
 import { ImportReportCard, ProjectionLabButton } from './pages/ImportPL';
