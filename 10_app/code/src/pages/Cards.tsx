@@ -1,5 +1,3 @@
-// The card finder page (Bryce, 2026-11-23): the plan's card spending by category, filters, and the catalog's cards ranked by
-// added value over the cards held; a card is added to the plan's accounts with its rates and fee in one tap.
 import { useMemo, useState } from 'react';
 import { SPEND_CATEGORIES, cardable, categoryOf, type SpendCategory } from '../engine/cards';
 import { uid } from '../engine/defaults';

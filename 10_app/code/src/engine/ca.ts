@@ -1,14 +1,3 @@
-// Canadian income tax, 2026: federal and every province and territory, from the CRA's T4032 payroll deductions tables for
-// January 2026 (canada.ca/content/dam/cra-arc/migration/cra-arc/tx/bsnss/tpcs/pyrll/t4032/2026/t4032-XX-1-26e.pdf; Prince
-// Edward Island's July table, -7-26e). Each person is taxed alone: a couple's income is split evenly. Credits at the lowest
-// rate: the basic personal amount (federal $16,452, falling to $14,829 between $181,440 and $258,482), the Canada employment
-// amount ($1,501), base CPP contributions, and EI premiums; the enhanced CPP contributions are deducted. Ontario adds its
-// surtax and health premium; British Columbia its tax reduction (up to $575, less 3.56% of income over $25,570). Quebec
-// (revenuquebec.ca income tax rates and Finance Quebec's 2026 parameters): its own brackets and $18,952 basic amount, the
-// 16.5% federal abatement, QPP (5.3% base) in place of CPP, QPIP (0.43% to $103,000), and EI at 1.30%. Capital gains are half
-// included. The OAS recovery tax takes back 15% of net income over $95,323 (2026 income; canada.ca/en/services/benefits/
-// publicpensions/old-age-security/recovery-tax.html), at most the public pension received. Ontario's low-income tax
-// reduction is twice its $300 basic amount less provincial tax with $575 more a child.
 import { bracketTax, type TaxInput, type TaxResult } from './tax';
 
 export const CA = {
@@ -35,7 +24,6 @@ export const PROVINCES: Record<string, { name: string; brackets: number[][]; bpa
   NU: { name: 'Nunavut', brackets: [[0, 0.04], [55801, 0.07], [111602, 0.09], [181439, 0.115]], bpa: 19659 },
 };
 
-/** Ontario's health premium on taxable income (T4032-ON, 2026). */
 function healthPremium(x: number): number {
   if (x <= 20000) return 0;
   if (x <= 36000) return Math.min(300, 0.06 * (x - 20000));
@@ -45,7 +33,6 @@ function healthPremium(x: number): number {
   return Math.min(900, 750 + 0.25 * (x - 200000));
 }
 
-/** One Ontario resident's federal tax, Ontario tax, CPP, and EI. */
 export function caPerson(p: { employment: number; other: number; oas?: number; kids?: number; over65?: boolean; alone?: boolean; pension?: number }, province = 'ON') {
   const pr = PROVINCES[province] ?? PROVINCES.ON, low = pr.brackets[0][1];
   const c = CA.cpp, e = Math.max(0, p.employment);
@@ -60,12 +47,9 @@ export function caPerson(p: { employment: number; other: number; oas?: number; k
   const fedBasic = Math.max(0, bracketTax(taxable, CA.federal) - fedCredits - 0.14 * qpip);
   const federal = qc ? fedBasic * (1 - 0.165) : fedBasic;
   const bcReduction = province === 'BC' ? Math.max(0, 575 - 0.0356 * Math.max(0, taxable - 25570)) : 0;
-  // Quebec's amounts for living alone ($2,172), age 65 or more ($3,986), and retirement income (up to $3,541), together less 15% of
-  // net income over $42,955, credited at 14% (Finance Quebec, parameters of the personal income tax system for 2026)
   const qcExtra = qc ? Math.max(0, (p.alone ? 2172 : 0) + (p.over65 ? 3986 : 0) + Math.min(3541, p.pension ?? 0) - 0.15 * Math.max(0, taxable - 42955)) : 0;
   const onBasic = Math.max(0, bracketTax(taxable, pr.brackets) - low * (pr.bpa + qcExtra + (qc ? 0 : cppBase + ei)) - bcReduction);
   const surtax = province === 'ON' ? 0.2 * Math.max(0, onBasic - 5818) + 0.36 * Math.max(0, onBasic - 7446) : 0;
-  // Ontario's tax reduction (T4032-ON 2026): twice the $300 basic reduction amount less the provincial tax, at most that tax
   const pre = onBasic + surtax, onReduction = province === 'ON' ? Math.min(pre, Math.max(0, 2 * (300 + 575 * (p.kids ?? 0)) - pre)) : 0;
   const ontario = pre - onReduction + (province === 'ON' ? healthPremium(taxable) : 0);
   const fedRate = [...CA.federal].reverse().find(([lo]) => taxable > lo)?.[1] ?? 0.14;
@@ -74,7 +58,6 @@ export function caPerson(p: { employment: number; other: number; oas?: number; k
   return { federal: federal + oasRecovery, oasRecovery, ontario, cpp: cppBase + cppFirst + cpp2, ei: ei + qpip, taxable, marginal: fedRate + onRate * (surtax > 0 ? 1.56 : 1) };
 }
 
-/** Canada (Ontario) in the shape of the engine's tax result: federal tax, Ontario tax in state, CPP and EI in fica. */
 export function caTax(t: TaxInput): TaxResult {
   const n = t.status === 'mfj' ? 2 : 1;
   const employment = (t.wages + t.selfEmployment) / n;

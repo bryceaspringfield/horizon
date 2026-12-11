@@ -1,5 +1,3 @@
-// The spending log (Bryce, 2026-11-23): statements uploaded from the bank or card issuer (CSV, OFX, QFX) are parsed here in
-// the browser, kept with the plan, and summed by month and category beside the plan's own spending.
 import { useMemo, useState } from 'react';
 import { SPEND_CATEGORIES, cardable, categoryOf } from '../engine/cards';
 import { mergeLog, parsePdfLines, parseStatement, spendingByMonth, type Txn } from '../engine/statements';
@@ -58,7 +56,6 @@ export function SpendingPage() {
         </Card>
       )}
         {(() => {
-          // where to cut: the categories over plan, largest first, with the yearly saving and the merchants spent at most
           const over = Object.keys(avg).map((c) => ({ c, gap: (avg[c] ?? 0) - (planned[c] ?? 0) })).filter((r) => r.gap > 1).sort((p, q) => q.gap - p.gap);
           if (!over.length) return null;
           const top = (c: string) => {

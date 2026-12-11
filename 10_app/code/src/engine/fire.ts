@@ -1,18 +1,13 @@
-// FIRE metrics from a projection: the financial independence number and its lean and fat versions, Coast FI, and
-// the years to each, in today's dollars.
 import type { Plan, Projection } from './types';
 
 export interface FireMetrics {
-  /** Spending a year in retirement, today's dollars (the first retirement year). */
   retirementSpending: number;
   fiNumber: number;
   leanFiNumber: number;
   fatFiNumber: number;
-  /** The amount invested today which grows, with no more saving, to the FI number by the retirement age. */
   coastFiNumber: number;
   investedToday: number;
   coastReached: boolean;
-  /** First year the invested balance (today's dollars) reaches each number, or null. */
   leanFiYear: number | null;
   fiYear: number | null;
   fatFiYear: number | null;

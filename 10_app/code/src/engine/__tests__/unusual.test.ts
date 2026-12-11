@@ -5,7 +5,6 @@ import type { YearResult } from '../types';
 
 const tax = (y: YearResult) => y.taxes.federal + y.taxes.state + y.taxes.capitalGains + y.taxes.niit;
 
-// Unusual money situations (Bryce, 2026-11-23): bonuses, settlements, paid-back spending, FSA spending, collectibles.
 describe('unusual money situations', () => {
   it('pays an account bonus once, untaxed from a card and taxed from a bank', () => {
     const plan = examplePlan(), y0 = plan.startYear, who = plan.people[0].id;

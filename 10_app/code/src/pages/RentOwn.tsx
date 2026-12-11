@@ -1,4 +1,3 @@
-// Rent or buy (2026-11-23): the two paths' wealth by year and the year buying comes out ahead (engine/rentown.ts).
 import { useState } from 'react';
 import { rentVsOwn, type RentOwnInputs } from '../engine/rentown';
 import { Card, Chart, Num, Stat, money, moneyAxis, moneyTooltip } from '../ui';

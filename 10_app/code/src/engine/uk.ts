@@ -1,12 +1,3 @@
-// United Kingdom income tax, National Insurance, and capital gains tax (England, Wales, and Northern Ireland), 2026 to 2027,
-// from HMRC: gov.uk/government/publications/rates-and-allowances-income-tax (bands and the personal allowance, frozen through
-// 2030 to 2031 by Budget 2026), gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027 (Class 1 NI),
-// and gov.uk/government/publications/changes-to-tax-rates-for-property-savings-and-dividend-income (dividend rates from
-// April 2026). The UK taxes each person: a couple's income is split evenly between the two. Scotland's bands on earned and
-// pension income (gov.uk/scottish-income-tax, 2026 to 2027: limits above the allowance from the Scottish Rate Resolution)
-// apply to a Scottish taxpayer. A quarter of each pension withdrawal can be taken tax-free (an uncrystallised funds pension
-// lump sum), up to the lump sum allowance of £268,275 a person over a lifetime. Savings income is taxed 2 points higher
-// from April 2027.
 import type { TaxInput, TaxResult } from './tax';
 
 export const UK = {
@@ -18,17 +9,14 @@ export const UK = {
   ni: { primary: 12570, upper: 50270, main: 0.08, above: 0.02 },
 };
 
-/** One person's UK taxes, in pounds, with thresholds raised by the index (1 while they stay frozen). */
 export const SCOTLAND = [[0, 0.19], [3967, 0.2], [16956, 0.21], [31092, 0.42], [62430, 0.45]];
 
 export function ukPerson(p: { earned: number; pension: number; savings: number; dividends: number; gains: number; employment: number }, k = 1, scotland = false, year = 2026) {
-  // savings income 2 points higher in each band from April 2027 (gov.uk, Change to tax rates for property, savings and dividend income)
   const sav = year >= 2027 ? 0.02 : 0;
   const u = UK;
   const total = p.earned + p.pension + p.savings + p.dividends;
   const pa = Math.max(0, u.personalAllowance * k - Math.max(0, total - u.taperFrom * k) / 2);
   const basicTop = u.basicBand * k, addFrom = Math.max(0, u.additionalFrom * k - pa);
-  // Non-savings income first, then savings, then dividends, each on the bands the earlier layers left.
   let used = 0, tax = 0, marginal = 0;
   const band = (amt: number, rates: [number, number, number]) => {
     let t = 0;
@@ -65,10 +53,8 @@ export function ukPerson(p: { earned: number; pension: number; savings: number; 
   return { income: tax, cgt, ni, taxable: Math.max(0, total - pa), allowance: pa, marginal };
 }
 
-/** The UK in the shape of the engine's tax result: income tax in federal, NI in fica, capital gains tax on its own line. */
 export function ukTax(t: TaxInput): TaxResult {
   const n = t.status === 'mfj' ? 2 : 1, k = 1;
-  // a quarter of each pension withdrawal tax-free while the lump sum allowance (£268,275 a person, frozen) lasts
   const taxFree = t.ukLumpSum ? Math.min(0.25 * Math.max(0, t.otherOrdinary), Math.max(0, t.ukLumpLeft ?? 268275 * n)) : 0;
   const per = ukPerson({
     earned: (t.wages + t.selfEmployment - t.preTaxDeductions) / n, pension: (t.otherOrdinary - taxFree + t.socialSecurity) / n,

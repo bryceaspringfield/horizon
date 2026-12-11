@@ -1,6 +1,4 @@
 import { useMemo, useState } from 'react';
-// The pages where the plan is entered: people, accounts, income, Social Security, expenses, milestones, the strategy,
-// and the assumptions.
 import { uid } from '../engine/defaults';
 import healthJson from '../data/healthcare.json';
 import type { Person, PayDeduction, LocalTax, Account, AccountKind, Expense, ExpenseKind, Income, IncomeKind, LifeEvent, Milestone, Step, Transfer, WithdrawalStep } from '../engine/types';
@@ -34,8 +32,6 @@ const EXPENSE_KINDS: [ExpenseKind, string][] = [
   ['living', 'Living expenses'], ['housing', 'Housing'], ['healthcare', 'Healthcare'], ['education', 'Education'], ['travel', 'Travel'], ['insurance', 'Insurance'], ['longTermCare', 'Long-term care'], ['childcare', 'Childcare (counts toward the care credit)'], ['transportation', 'Transportation'], ['pets', 'Pets'], ['homeProjects', 'Home projects'], ['oneTime', 'One-time'], ['other', 'Other'],
 ];
 
-/** The currency of one account, income, or expense: the plan's by default. Choosing another adds its exchange rate to
- *  the Assumptions page, at 1 until set. */
 function CurrencySelect({ value, onChange }: { value: string | undefined; onChange: (v: string | undefined) => void }) {
   const home = planCurrency(useActivePlan());
   const update = useUpdate();
@@ -47,7 +43,6 @@ function CurrencySelect({ value, onChange }: { value: string | undefined; onChan
   }} />;
 }
 
-/** A US person living abroad: the foreign earned income exclusion and the housing exclusion. */
 function ExpatCard() {
   const plan = useActivePlan();
   const update = useUpdate();
@@ -64,7 +59,6 @@ function ExpatCard() {
   );
 }
 
-/** The plan's currency and the exchange-rate assumption of each foreign currency its items use. */
 function CurrencyCard() {
   const plan = useActivePlan();
   const update = useUpdate();
@@ -97,8 +91,6 @@ function useUpdate() {
   return useStore((s) => s.update);
 }
 
-/** A card's earning rates: each on a category or on all spending, with an optional yearly cap, and a bonus rate which
- * ends in a year and falls to a lower rate. */
 function RatesEditor({ rates, onChange }: { rates?: RewardRate[]; onChange: (r: RewardRate[]) => void }) {
   const list = rates ?? [];
   const cats: [RewardRate['category'], string][] = [['all', 'All spending'], ...SPEND_CATEGORIES.map(([k, l]) => [k, l] as [RewardRate['category'], string])];
@@ -121,8 +113,6 @@ function RatesEditor({ rates, onChange }: { rates?: RewardRate[]; onChange: (r: 
   );
 }
 
-/** When an income or expense starts or ends (engine/dates.ts): a year, a date picked on a calendar, a life event (its
- * start or end), a milestone, a person's age, or a person's retirement. A tied point follows its event or milestone. */
 function WhenField({ label, value, year, onChange, onYear, defaultLabel }: {
   label: string; value?: DateRef; year?: number; onChange: (r: DateRef | undefined) => void; onYear: (y: number | undefined) => void; defaultLabel?: string;
 }) {
@@ -164,7 +154,6 @@ function WhenField({ label, value, year, onChange, onYear, defaultLabel }: {
   );
 }
 
-/** Changes of an income's or expense's yearly amount from a year on. */
 function StepsEditor({ steps, nominal, onChange }: { steps?: Step[]; nominal?: boolean; onChange: (s: Step[]) => void }) {
   const list = steps ?? [];
   const put = (j: number, f: (x: Step) => Step) => onChange(list.map((x, k) => (k === j ? f(x) : x)));
@@ -183,12 +172,9 @@ function StepsEditor({ steps, nominal, onChange }: { steps?: Step[]; nominal?: b
   );
 }
 
-/** Debt types with a typical interest rate filled in when chosen (left as set if one is already entered). */
 const DEBT_TYPES: [NonNullable<Account['debtType']>, string, number][] = [['mortgage', 'Mortgage', 0.065], ['homeEquity', 'Home equity loan', 0.085], ['auto', 'Auto loan', 0.075], ['student', 'Student loan', 0.065], ['card', 'Credit card', 0.22], ['personal', 'Personal loan', 0.12], ['medical', 'Medical debt', 0], ['other', 'Other debt', 0.08]];
-/** Real asset types and the yearly change in value filled in when chosen: real estate rises, vehicles lose value. */
 const ASSET_DEFAULTS: Record<NonNullable<Account['assetType']>, { appreciation: number }> = { realEstate: { appreciation: 0.03 }, vehicle: { appreciation: -0.15 }, valuables: { appreciation: 0.02 }, other: { appreciation: 0 } };
 
-/** A strategy's impact: lifetime taxes and net legacy with it and without (engine/impact.ts). */
 function ImpactCard({ focus }: { focus: StrategyFocus }) {
   const plan = useActivePlan();
   const r = useMemo(() => strategyImpact(plan, focus), [plan, focus]);
@@ -201,7 +187,6 @@ function ImpactCard({ focus }: { focus: StrategyFocus }) {
   );
 }
 
-/** MIT's 2026 benefits applied to a salary: the pay group, the medical plan, and who is covered. */
 function MitPreset({ onApply }: { onApply: (g: MitGroup, p: MitPlan, t: MitTier) => void }) {
   const [g, setG] = useState<MitGroup>('staff');
   const [p, setP] = useState<MitPlan>('ppo');
@@ -216,7 +201,6 @@ function MitPreset({ onApply }: { onApply: (g: MitGroup, p: MitPlan, t: MitTier)
   );
 }
 
-/** Stretches when someone else pays all or part of an expense: from a date, to a date or for good, the share, and who. */
 function PaidByEditor({ list, start, onChange }: { list?: { from: string; to?: string; share: number; who?: string }[]; start: number; onChange: (l: { from: string; to?: string; share: number; who?: string }[]) => void }) {
   const ps = list ?? [];
   const put = (j: number, f: (x: (typeof ps)[number]) => (typeof ps)[number]) => onChange(ps.map((x, k) => (k === j ? f(x) : x)));
@@ -237,7 +221,6 @@ function PaidByEditor({ list, start, onChange }: { list?: { from: string; to?: s
   );
 }
 
-/** A salary's paycheck deductions other than retirement contributions, each with its tax treatment. */
 function DeductionsEditor({ list, onChange }: { list?: PayDeduction[]; onChange: (d: PayDeduction[]) => void }) {
   const ds = list ?? [];
   const put = (j: number, f: (x: PayDeduction) => PayDeduction) => onChange(ds.map((x, k) => (k === j ? f(x) : x)));
@@ -267,11 +250,9 @@ const DEDUCTION_PRESETS: [string, PayDeduction['treatment']][] = [
   ['Commuter benefits', 'all'], ['Life or disability insurance', 'none'], ['Union dues', 'none'], ['Other', 'none'],
 ];
 
-/** The expected death of a person from their details (engine/lifespan.ts). */
 function lifeOf(q: Person) {
   return expectedDeathDate(q.birthDate ?? q.birthYear + '-07-01', q.sex ?? 'unknown', q.race ?? 'all', q.conditions ?? []);
 }
-/** Fills a person's plan-to age from the expected age at death, unless they set their own. */
 function lifeFill(q: Person) {
   if (!q.ownLife) q.lifeExpectancy = Math.round(lifeOf(q).age);
 }
@@ -332,7 +313,6 @@ export function PeoplePage() {
               <label className="field"><span>Leaves the household</span><div className="input"><input type="date" value={person.leaves ?? ''} onChange={(e) => update((p) => { p.people[i].leaves = e.target.value || undefined; })} /></div></label>
               {<div className="field"><span>Expected death</span><div className="muted">{lifeOf(person).date} (age {lifeOf(person).age.toFixed(1)})</div></div>}
               {(() => {
-                // one field each, filled from the plan's setting for everyone; typing a different value makes it this person's own
                 const allPlan = plan.assumptions.planTo?.mode === 'age' ? plan.assumptions.planTo.age ?? 95 : undefined;
                 const ownPlan = allPlan === undefined || !!person.ownPlanTo;
                 const allRet = plan.assumptions.retirementAgeAll;
@@ -460,8 +440,6 @@ export function AccountsPage() {
 export function IncomePage() {
   const plan = useActivePlan();
   const update = useUpdate();
-  // Social Security and SSDI chosen as an income's type: the income becomes the person's benefit (Social Security page),
-  // its yearly amount the monthly benefit, so every benefit runs through one set of claiming and disability rules
   const toSocialSecurity = (i: number, ssdi: boolean) => update((p) => {
     const inc = p.incomes[i];
     let ss = p.socialSecurity.find((x) => x.ownerId === inc.ownerId);
@@ -580,7 +558,6 @@ export function IncomePage() {
   );
 }
 
-/** The add-expense tiles: a type, a starting name, an amount a year (0: entered by the user), and what it covers. */
 const ADD_TILES: [ExpenseKind, string, number, string][] = [
   ['living', 'Living expenses', 0, 'Groceries, bills, and everyday costs'], ['housing', 'Rent', 0, 'Rent for the home you live in'],
   ['transportation', 'Transportation', 0, 'Gas, transit, and getting around'], ['insurance', 'Insurance', 0, 'Life, disability, and umbrella policies'],
@@ -596,7 +573,6 @@ export function ExpensesPage() {
   const funds = [['', 'Cash flow'], ...plan.accounts.filter((a) => a.kind === 'college529').map((a) => [a.id, a.name])] as [string, string][];
   const { proj } = useProjection();
   const add = (kind: ExpenseKind, name: string, amount: number) => update((p) => { p.expenses.push({ id: 'e' + uid(), name, kind, amount, startYear: p.startYear, growth: 0 }); });
-  // the year's spending, the first retirement year's, the plan's total, and what is left at the end
   const first = proj.years[0];
   const retireYear = Math.min(...plan.people.map((q) => q.birthYear + (plan.strategy.retirementAge[q.id] ?? 65)));
   const inRetirement = proj.years.find((y) => y.year === retireYear);
@@ -845,8 +821,6 @@ export function MilestonesPage() {
 
 const STEP_LABEL: Record<WithdrawalStep, string> = { cash: 'Cash', taxable: 'Taxable', traditional: 'Traditional', roth: 'Roth', hsa: 'HSA' };
 
-/** The strategy, whole or one part of it (ProjectionLab's Optimize pages): tax strategy, flexible spending, Roth
- * conversions, drawdown, or gain harvesting. */
 export type StrategyFocus = 'tax' | 'flex' | 'roth' | 'drawdown' | 'harvest';
 export function StrategyPage({ focus }: { focus?: StrategyFocus } = {}) {
   const show = (...f: StrategyFocus[]) => !focus || f.includes(focus);

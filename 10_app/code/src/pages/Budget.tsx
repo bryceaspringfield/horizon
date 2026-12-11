@@ -1,5 +1,3 @@
-// The budget (Bryce, 2026-11-23): a year's spending a month, by type and by expense, beside take-home pay a month, and
-// the essentials checklist, whose missing items are added to the plan at a starting estimate in one tap.
 import { useState } from 'react';
 import { uid } from '../engine/defaults';
 import { groceriesYearly } from '../engine/food';
@@ -36,7 +34,6 @@ export function BudgetPage() {
   const groceries = groceriesYearly(plan.people.map((q) => ({ age: plan.startYear - q.birthYear, sex: q.sex, plan: q.foodPlan })));
   const add = (key: string) => {
     const x = ESSENTIALS.find((k) => k.key === key)!;
-    // groceries from each person's USDA food plan (engine/food.ts); the rest at their starting estimate
     const amount = key === 'groceries' ? groceries : x.yearly;
     update((p) => { p.expenses.push({ ...essentialExpense(x, p.startYear, 'e' + uid()), amount }); });
   };
@@ -94,8 +91,6 @@ export function BudgetPage() {
   );
 }
 
-/** The money value of an hour (Bryce, 2026-11-23): take-home pay less the costs of working, over the hours work takes
- * (hours worked and commuting); a price in hours of work; and whether paying for a chore beats doing it. */
 function TimeValue({ takeHomeYear }: { takeHomeYear: number }) {
   const [hours, setHours] = useState(40);
   const [commute, setCommute] = useState(5);
@@ -127,7 +122,6 @@ function TimeValue({ takeHomeYear }: { takeHomeYear: number }) {
   );
 }
 
-/** Purchase goals: the monthly saving each takes, and its offers ranked by their price after every discount stacks. */
 function GoalsCard() {
   const { plan } = useProjection();
   const update = useStore((s) => s.update);

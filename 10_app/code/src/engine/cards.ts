@@ -1,6 +1,3 @@
-// Card rewards (Bryce, 2026-11-23): cash back by spending category and overall, with yearly caps and bonus rates which end
-// in a year and fall to a lower rate. Each category's spending goes to the card paying the most on it, past a cap to the
-// next card; the same function prices a card the user does not hold (added value), for the card finder.
 import type { Account, Expense } from './types';
 
 export const SPEND_CATEGORIES = [
@@ -10,7 +7,6 @@ export const SPEND_CATEGORIES = [
 ] as const;
 export type SpendCategory = (typeof SPEND_CATEGORIES)[number][0];
 
-/** One earning rate of a card: on a category or on all spending, up to a yearly cap, until a year, then a lower rate. */
 export interface RewardRate { category: SpendCategory | 'all'; rate: number; capYearly?: number; untilYear?: number; thenRate?: number }
 
 const GUESS: [RegExp, SpendCategory][] = [
@@ -20,7 +16,6 @@ const GUESS: [RegExp, SpendCategory][] = [
   [/utilit|electric|phone|cell|internet|water/i, 'utilities'], [/movie|concert|entertain|game/i, 'entertainment'],
 ];
 
-/** The category an expense's spending earns in: the one set on it, else a guess from its name and type. */
 export function categoryOf(e: Expense): SpendCategory {
   if (e.spendCategory) return e.spendCategory;
   if (e.kind === 'travel') return 'travel';
@@ -28,20 +23,17 @@ export function categoryOf(e: Expense): SpendCategory {
   return 'other';
 }
 
-/** Spending which goes on a card: not housing paid by check, debt payments, taxes, or insurance billed by bank draft. */
 export function cardable(e: Expense): boolean {
   return e.onCard ?? !(e.kind === 'housing' && /rent|mortgage/i.test(e.name));
 }
 
 const rateIn = (r: RewardRate, year: number) => (r.untilYear !== undefined && year > r.untilYear ? (r.thenRate ?? 0) : r.rate);
 
-/** The year's cash back of each card, given spending by category: each dollar goes to the best rate still under its cap. */
 export function cardRewards(year: number, spend: Partial<Record<SpendCategory, number>>, cards: Pick<Account, 'id' | 'rewards'>[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const c of cards) out[c.id] = 0;
   for (const [cat, amount] of Object.entries(spend) as [SpendCategory, number][]) {
     let left = amount;
-    // every rate which applies to this category, best first; a card's flat rate stands behind its category rates
     const offers = cards.flatMap((c) => (c.rewards ?? []).filter((r) => r.category === cat || r.category === 'all')
       .map((r) => ({ id: c.id, rate: rateIn(r, year), cap: r.capYearly ?? Infinity, key: c.id + r.category })))
       .sort((a, b) => b.rate - a.rate);
@@ -57,7 +49,6 @@ export function cardRewards(year: number, spend: Partial<Record<SpendCategory, n
   return out;
 }
 
-/** The yearly added value of a new card: the cash back gained over the cards held, less its annual fee. */
 export function addedValue(year: number, spend: Partial<Record<SpendCategory, number>>, held: Pick<Account, 'id' | 'rewards'>[], card: { id: string; rewards: RewardRate[]; annualFee?: number }): number {
   const before = Object.values(cardRewards(year, spend, held)).reduce((s, v) => s + v, 0);
   const after = Object.values(cardRewards(year, spend, [...held, card])).reduce((s, v) => s + v, 0);

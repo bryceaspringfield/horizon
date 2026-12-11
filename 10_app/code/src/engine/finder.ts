@@ -1,5 +1,3 @@
-// The card finder (Bryce, 2026-11-23): ranks catalog cards by their added value over the cards held, on the plan's spending
-// by category, and sets aside each card the user cannot get or does not want, with the reason.
 import catalog from '../data/cards.json';
 import { addedValue, cardRewards, type RewardRate, type SpendCategory } from './cards';
 import type { Account } from './types';
@@ -12,15 +10,11 @@ export const CATALOG_NOTE = catalog.note;
 export const CATALOG_DATE = catalog.asOf;
 
 export interface FinderFilters {
-  /** The user's credit: a card needing better credit is set aside. */
   credit: CreditTier;
   maxFee?: number;
-  /** At least this rate on all spending, or on one category. */
   minRate?: number;
   minRateOn?: SpendCategory | 'all';
-  /** Perks wanted, matched by words (travel, insurance, hotel, concierge, phone). */
   perks?: string[];
-  /** Personal cards opened in the last 24 months: Chase approves few applicants at 5 or more (the 5/24 rule). */
   newCards24?: number;
 }
 
@@ -29,8 +23,6 @@ export interface FinderRow { card: CatalogCard; value: number; cashBack: number;
 const rateOn = (c: CatalogCard, cat: SpendCategory | 'all') =>
   Math.max(0, ...c.rewards.filter((r) => r.category === cat || r.category === 'all').map((r) => r.rate));
 
-/** Every catalog card with its added value a year (cash back gained over the cards held, less the fee), its cash back
- * alone, and the reason it is set aside, if one is; cards in reach come first, best value first. */
 export function findCards(year: number, spend: Partial<Record<SpendCategory, number>>, held: Pick<Account, 'id' | 'rewards'>[],
   f: FinderFilters, heldNames: string[] = []): FinderRow[] {
   const rows = CARDS.map((card): FinderRow => {

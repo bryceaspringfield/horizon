@@ -1,13 +1,11 @@
 import { useState } from 'react';
 import { HELP } from './help';
-// Small building blocks shared by every page: money and percent formatting, labeled inputs, cards, and a chart.
 import ReactECharts from 'echarts-for-react';
 import type { ReactNode } from 'react';
 import { useDark, useStore } from './store';
 import { Icon } from './icons';
 import { formatMoney } from './engine/currency';
 
-// Every amount on screen is in the active plan's currency; App sets it before the pages render.
 let shownCurrency = 'USD';
 export const setShownCurrency = (code: string) => { shownCurrency = code; };
 let hidden = false;
@@ -40,7 +38,6 @@ export function Stat({ label, value, sub, tone, icon }: { label: string; value: 
   );
 }
 
-/** A small info icon whose bubble explains a field: shown on hover and keyboard focus, and toggled by a tap on phones. */
 export function InfoTip({ text }: { text?: string }) {
   const [open, setOpen] = useState(false);
   if (!text) return null;
@@ -57,14 +54,12 @@ const help = (label: string, hint?: string) => hint ?? HELP[label];
 
 type NumProps = { label: string; value: number | undefined; onChange: (v: number) => void; percent?: boolean; step?: number; hint?: string };
 
-/** A field's own period, read from its label: "Yearly ..." or "... a year" is yearly, "Monthly ..." or "... a month" monthly. */
 function periodOf(label: string): 'year' | 'month' | null {
   if (/\bmonthly\b|\ba month\b/i.test(label)) return 'month';
   if (/\byearly\b|\ba year\b|\bper year\b/i.test(label)) return 'year';
   return null;
 }
 
-/** A label with its period swapped to the unit shown: "Yearly rent" as "Monthly rent", "Benefit a month" as "Benefit a year". */
 function swapPeriod(label: string, to: 'year' | 'month'): string {
   return to === 'month'
     ? label.replace(/\bYearly\b/g, 'Monthly').replace(/\byearly\b/g, 'monthly').replace(/\ba year\b/g, 'a month').replace(/\bper year\b/g, 'per month')
@@ -72,14 +67,12 @@ function swapPeriod(label: string, to: 'year' | 'month'): string {
 }
 
 export function Num({ label, value, onChange, percent, step, hint }: NumProps) {
-  // amounts with a period are shown in the unit chosen for the whole app (a year or a month), stored in their own
   const unit = useStore((st) => st.settings.amountUnit);
   const setSettings = useStore((st) => st.setSettings);
   const own = percent ? null : periodOf(label);
   const shownUnit = own ? unit ?? own : null;
   const k = own && shownUnit !== own ? (own === 'year' ? 1 / 12 : 12) : 1;
   const shown = value === undefined ? '' : String(percent ? +(value * 100).toFixed(4) : +(value * k).toFixed(2));
-  // the text being typed: an emptied box stays empty while focused (it used to snap back to 0), and becomes 0 on leaving
   const [draft, setDraft] = useState<string | null>(null);
   return (
     <label className="field">
@@ -117,8 +110,6 @@ export function Text({ label, value, onChange, hint }: { label: string; value: s
   );
 }
 
-/** A choice drawn as controls, not a browser list: up to 4 short options as a row of pills, more as a styled menu
- * (keyboard: arrows, Enter, Escape). Each option carries data-value, which the browser checks click. */
 export function Select<T extends string>({ label, value, options, onChange, hint }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void; hint?: string }) {
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
@@ -174,7 +165,6 @@ export function Check({ label, value, onChange, hint }: { label: string; value: 
   );
 }
 
-/** A list of items, each a card of fields, with add and remove. */
 export function ListEditor<T extends { id?: string }>({ items, render, onAdd, onRemove, title, empty }: {
   items: T[];
   render: (item: T, i: number) => ReactNode;
@@ -183,7 +173,6 @@ export function ListEditor<T extends { id?: string }>({ items, render, onAdd, on
   title: (item: T) => string;
   empty: string;
 }) {
-  // a card just added opens at once: the add button notes the count, and the item past the old count renders open
   const [addedAt, setAddedAt] = useState<number | null>(null);
   return (
     <div className="list">
@@ -204,7 +193,6 @@ export function ListEditor<T extends { id?: string }>({ items, render, onAdd, on
 
 export const PALETTE = ['#5b5bf0', '#14b8a6', '#f59e0b', '#a855f7', '#f43f5e', '#0ea5e9', '#ec4899', '#84cc16', '#6366f1', '#10b981', '#fb923c', '#94a3b8'];
 
-/** An ECharts chart with the app's look: muted axes, dashed grid lines, rounded tooltips, and the app palette. */
 export function Chart({ option, height = 360 }: { option: Record<string, unknown>; height?: number }) {
   const dark = useDark();
   const muted = dark ? '#959bb4' : '#6b7185', line = dark ? '#262d48' : '#e7e9f2';

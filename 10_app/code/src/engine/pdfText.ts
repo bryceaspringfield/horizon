@@ -1,5 +1,3 @@
-// A PDF's text as lines, read in the browser with pdf.js (loaded only when a PDF is uploaded): items on the same
-// baseline joined left to right, lines top to bottom, page by page.
 export async function pdfLines(file: File): Promise<string[]> {
   const pdfjs = await import('pdfjs-dist');
   pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();

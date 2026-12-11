@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rentVsOwn } from '../rentown';
 
-// Rent or buy (2026-11-23).
 describe('rent or buy', () => {
   const base = { price: 500000, downShare: 0.2, closingShare: 0.03, rate: 0.065, termYears: 30, propertyTaxRate: 0.011, insuranceYearly: 1500,
     upkeepRate: 0.01, appreciation: 0.03, sellingShare: 0.06, rentMonthly: 2500, rentGrowth: 0.03, investReturn: 0.065, years: 30 };

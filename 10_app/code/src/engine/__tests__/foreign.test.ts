@@ -24,7 +24,6 @@ describe('a US person\'s income from abroad', () => {
     const t = computeTax({ ...base, wages: 200000, foreign: abroad(200000, { exclusion: true }) });
     expect(t.foreignExclusion).toBe(132900);
     expect(t.agi).toBe(67100);
-    // the taxed slice sits wholly inside the 24% band, above the excluded $132,900
     expect(t.federal).toBeCloseTo(0.24 * t.ordinaryTaxable, 0);
     expect(t.marginalRate).toBe(0.24);
     const plain = computeTax({ ...base, wages: 67100 });
@@ -45,11 +44,9 @@ describe('a US person\'s income from abroad', () => {
     expect(t.foreignTaxCredit).toBeCloseTo(regular);
     expect(t.total).toBeCloseTo(30000);
     expect(t.ftc!.newGeneral - t.ftc!.usedGeneral).toBeCloseTo(30000 - regular);
-    // a low foreign tax leaves US tax owed on top: the two together equal the US tax
     const low = computeTax({ ...base, wages: 100000, foreign: abroad(100000, { taxEarned: 5000 }) });
     expect(low.foreignTaxCredit).toBe(5000);
     expect(low.total).toBeCloseTo(regular);
-    // a carryover from earlier years is used where this year's foreign tax falls short
     const carried = computeTax({ ...base, wages: 100000, foreign: abroad(100000, { taxEarned: 5000, carryGeneral: 4000 }) });
     expect(carried.foreignTaxCredit).toBe(9000);
   });
@@ -61,7 +58,6 @@ describe('a US person\'s income from abroad', () => {
     const p = computeTax({ ...base, wages: 100000, qualifiedDividends: 10000, foreign: abroad(0, { noUsPayroll: 0, passiveIncome: 10000, taxPassive: 5000 }) });
     expect(p.ftc!.usedGeneral).toBe(0);
     expect(p.ftc!.usedPassive).toBeCloseTo((p.federal + p.capitalGains) * (10000 / p.agi));
-    // with the exclusion, foreign tax on the excluded pay earns no credit
     const x = computeTax({ ...base, wages: 120000, foreign: abroad(120000, { exclusion: true, taxEarned: 40000 }) });
     expect(x.foreignTaxCredit).toBe(0);
     expect(x.ftc!.newGeneral).toBe(0);
@@ -82,7 +78,6 @@ describe('a US person\'s income from abroad', () => {
     expect(y0.foreignCredit).toBeGreaterThan(20000);
     expect(y0.fica).toBe(0);
     expect(y0.federal + y0.capitalGains - y0.foreignCredit!).toBeLessThan(1500);
-    // at home again: no foreign income, so the carried credit has no foreign-source income to apply to
     expect(y3.foreign).toBeUndefined();
     expect(y3.fica).toBeGreaterThan(9000);
     const ex = structuredClone(p); ex.assumptions.expat = { exclusion: true, housing: 0 };

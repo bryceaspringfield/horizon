@@ -1,11 +1,3 @@
-// The year-by-year projection of one plan along one path of returns and inflation.
-//
-// Each year, in order: incomes (salary with its workplace contributions and match, other incomes, Social Security),
-// required minimum distributions, expenses and debt payments, voluntary contributions (IRA, Roth IRA, HSA) while
-// working, a Roth conversion filling the chosen bracket, then taxes and withdrawals, solved together (a withdrawal
-// raises the tax, which needs more withdrawal) in a few passes. A surplus fills the cash target and the rest goes to
-// the first taxable account. Balances then earn the year's returns, a taxable account's dividends are taxed in the
-// same year, assets appreciate and are sold in their sale year, and debts accrue interest.
 import history from '../data/returns.json';
 import { adoptionCost, birthCost, weddingCost } from './lifeCosts';
 import { assumptionAt } from './assumptions';
@@ -18,7 +10,6 @@ import { benefitAtClaim, rmdStartAge, spousalAtClaim } from './retirement';
 import type { Person, Step, Account, Income, Plan, Projection, ReturnPath, WithdrawalStep, YearResult } from './types';
 
 const ONE_TIME = new Set(['windfall', 'accountBonus', 'settlement']);
-/** SSA's announced cost-of-living adjustments, by the year they take effect (ssa.gov, Oct 2025 and Oct 14, 2026). */
 export const SS_COLA: Record<number, number> = { 2026: 0.028, 2027: 0.036 };
 const LIQUID: Account['kind'][] = ['cash', 'taxable', 'traditional', 'roth', 'hsa', 'college529'];
 
@@ -31,11 +22,9 @@ export function lastYear(plan: Plan): number {
   return Math.max(...plan.people.map((p) => p.birthYear + p.lifeExpectancy));
 }
 
-/** The deterministic path: every year at the assumed mean returns and inflation. */
 export function meanPath(plan: Plan): ReturnPath {
   const n = lastYear(plan) - plan.startYear + 1;
   const a = plan.assumptions;
-  // Rates from history (ProjectionLab's Historical rates): the years from the chosen start, in sequence, wrapping at the end
   if (a.historicalStart) {
     const hs = history as { year: number; stocks: number; bonds: number; cash: number; inflation: number }[];
     const k = Math.max(0, hs.findIndex((h) => h.year === a.historicalStart));
@@ -59,15 +48,11 @@ function portfolioReturn(acc: Account, path: ReturnPath, i: number, w: Account['
   return r - (acc.fee ?? 0);
 }
 
-/** Yearly payment of a fixed-rate loan. */
 export function loanPayment(principal: number, rate: number, years: number): number {
   if (rate <= 0) return principal / years;
   return (principal * rate) / (1 - Math.pow(1 + rate, -years));
 }
 
-/** Turns a plan's life events into the accounts and expenses they create (a home and its mortgage, a child's costs). */
-/** The plan-wide defaults (Bryce, 2026-11-23): one plan-to age or year, and one retirement age, for every person who
- * keeps no value of their own. Applied to the copy of the plan a projection runs on. */
 export function applyDefaults(plan: Plan): void {
   const t = plan.assumptions.planTo, r = plan.assumptions.retirementAgeAll;
   for (const p of plan.people) {
@@ -81,13 +66,11 @@ export function expandEvents(plan: Plan): Plan {
   convertCurrencies(plan);
   applyDefaults(plan);
   for (const e of plan.events ?? []) {
-    // Applied once: a plan already expanded keeps its accounts and expenses.
     const made = (id: string) => id.startsWith('ev_') && id.endsWith('_' + e.id);
     if (plan.accounts.some((x) => made(x.id)) || plan.expenses.some((x) => made(x.id)) || plan.incomes.some((x) => made(x.id))) continue;
     if (e.kind === 'homePurchase') {
       const loan = e.price * (1 - e.downPayment);
       const assetId = 'ev_home_' + e.id;
-      // Dollars are today's: the price and payment rise with inflation to the purchase year.
       const k = Math.pow(1 + plan.assumptions.inflation, e.year - plan.startYear);
       plan.accounts.push({ id: assetId, name: e.name, kind: 'asset', ownerId: plan.people[0].id, balance: e.price * k,
         allocation: { stocks: 0, bonds: 0, cash: 0 }, appreciation: e.appreciation, realEstate: true, startYear: e.year });
@@ -97,7 +80,6 @@ export function expandEvents(plan: Plan): Plan {
       plan.expenses.push({ id: 'ev_down_' + e.id, name: e.name + ': down payment and closing', kind: 'oneTime',
         amount: e.price * (e.downPayment + e.closingCosts), startYear: e.year, growth: 0 });
     } else if (e.kind === 'wedding' || e.kind === 'birth' || e.kind === 'adoption') {
-      // a one-time cost on the event's date: the estimate from engine/lifeCosts.ts unless the user set the cost
       const est = e.kind === 'wedding' ? weddingCost(e) : e.kind === 'birth' ? birthCost(e.cover, e.cesarean) : adoptionCost(e.route);
       const cost = e.cost ?? est;
       if (cost > 0) plan.expenses.push({ id: 'ev_once_' + e.id, name: e.name, kind: 'oneTime', amount: cost, startYear: e.year, growth: 0, ...(e.date ? { start: { kind: 'date', date: e.date } } : {}) });
@@ -132,9 +114,6 @@ export function expandEvents(plan: Plan): Plan {
           startYear: e.year, inflationAdjusted: true, taxable: false });
       }
     } else if (e.kind === 'annuity') {
-      // Buying an income annuity: the premium (nominal) paid from an account in the purchase year, then a yearly payout for
-      // life from the payout year. A premium from a traditional account is taxed as a withdrawal then, so its payouts are
-      // not taxed again; any other premium comes back tax-free over 20 years (the exclusion ratio), the rest taxed.
       const src = plan.accounts.find((x) => x.id === e.fromAccount);
       plan.expenses.push({ id: 'ev_ann_' + e.id, name: e.name + ': premium', kind: 'oneTime', amount: e.premium, startYear: e.year, growth: 0, nominal: true, fundedBy: src?.id });
       const pay = e.premium * e.payoutRate, taxedShare = src?.kind === 'traditional' ? 0 : Math.max(0, 1 - 1 / (20 * Math.max(1e-9, e.payoutRate)));
@@ -153,10 +132,6 @@ export function expandEvents(plan: Plan): Plan {
   return plan;
 }
 
-/** The Roth share of workplace and IRA contributions by year when the plan chooses it (strategy.autoRoth): Roth in a year
- * whose marginal rate is at or below the expected marginal rate in retirement, traditional above it. A first projection on
- * the mean path gives each year's marginal rate and the retirement rate (the average over years without pay); cached per
- * plan, since Monte Carlo runs the plan many times. */
 const ROTH_SPLIT = new WeakMap<Plan, Record<number, number>>();
 export function rothSplit(plan: Plan): Record<number, number> {
   let m = ROTH_SPLIT.get(plan);
@@ -206,33 +181,26 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
 
   const end = lastYear(plan);
   const years: YearResult[] = [];
-  // Unused foreign tax credits by basket and the year they arose; each lasts ten years.
-  // Net capital losses not yet used: $3,000 a year offsets other income, the rest carries forward without limit.
   let lossCarry = 0;
   const ftcCarry = { general: [] as { y: number; amt: number }[], passive: [] as { y: number; amt: number }[] };
   if (a.crash?.enabled) {
     const ci = a.crash.year - plan.startYear;
     if (ci >= 0 && ci < path.stocks.length) path = { ...path, stocks: path.stocks.map((r, i) => (i === ci ? -Math.abs(a.crash!.drop) : r)) };
   }
-  // Accounts opened later start at zero; their balance appears in their first year.
   const opening: Record<string, number> = {};
   for (const x of accounts) if (x.startYear && x.startYear > plan.startYear) { opening[x.id] = state.balance[x.id]; state.balance[x.id] = 0; }
   let index = 1; // cumulative inflation since the start year
-  // Social Security's own index: SSA's announced COLA for each year one is known, the plan's inflation after
   let ssIndex = 1;
   let depletionYear: number | null = null;
   let fiYear: number | null = null;
   const reached = new Set<string>();
-  // the fractional year from which each reached milestone counts (the start of the year after it is reached)
   const reachedAt: Record<string, number> = {};
   let guardrailSpend: number | null = null;
   let capeNow = plan.strategy.cape?.now ?? 30; // moves with real stock returns over real earnings growth of 1.5% a year
   let flexHigh: number | null = null, flexStart: number | null = null;
   let guardrailRate: number | null = null;
-  /** Cumulative inflation at the start of each plan year, and modified AGI by year (Medicare looks two years back). */
   const indexAt: Record<number, number> = {};
   const magiBy: Record<number, number> = {};
-  /** Inflation since a rules year: within the plan from the path, before it at the assumed rate. */
   const sinceRules = (y: number, index: number) => {
     const ry = rulesFor(y).year;
     const at = indexAt[ry] ?? Math.pow(1 + a.inflation, ry - plan.startYear);
@@ -241,13 +209,11 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
   const dd = plan.deductions ?? { itemize: false, propertyTaxRate: 0, charity: 0 };
   const hc = plan.healthcare ?? { medicare: false, partDBase: 0, aca: false, acaBenchmark: 0 };
 
-  /** The state of residence in a year: the last move at or before it. */
   const stateIn = (y: number) => {
     let st = a.state, at = -Infinity;
     for (const e of plan.events ?? []) if (e.kind === 'move' && e.year <= y && e.year > at) { st = e.state; at = e.year; }
     return st;
   };
-  /** The local income tax in a year: the plan's, or the last move's (none when the move names none). */
   const localIn = (y: number) => {
     let lt = a.local, at = -Infinity;
     for (const e of plan.events ?? []) if (e.kind === 'move' && e.year <= y && e.year > at) { lt = e.local; at = e.year; }
@@ -255,20 +221,13 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
   };
   const childEvents = (plan.events ?? []).filter((e) => e.kind === 'child' || e.kind === 'birth' || e.kind === 'adoption');
   const separations = (plan.events ?? []).flatMap((e) => (e.kind === 'separation' ? [e] : []));
-  /** People who left the household in a separation: their incomes and benefits leave the plan. */
   const departed = new Set<string>();
   let householdStart: number | null = null;
   const matchLedger: Record<string, { year: number; amount: number }[]> = {};
   let ukLumpUsed = 0; // UK tax-free pension cash taken so far, against the lump sum allowance
   let expenseFactor = 1;
-  /** Cumulative inflation at a year's start: from the path inside the plan, at the assumed rate before it. */
   const indexOf = (yr: number) => indexAt[yr] ?? Math.pow(1 + a.inflation, yr - plan.startYear);
-  /** A yearly amount in a year: the item's base amount or its last change, in today's dollars (grown with inflation) or
-   * in the future dollars of when it starts, with its real growth. A change dated inside the year blends the old and new
-   * amounts by the share of the year each holds; with indexFrom, the amount stays as entered until that year, then grows
-   * with inflation from there. */
   const amountIn = (y: number, index: number, it: { amount: number; growth: number; startYear: number; steps?: Step[]; nominal?: boolean; indexFrom?: number }, inflationAdjusted = true) => {
-    // the common case first: no changes and no frozen stretch, as before (Monte Carlo calls this every year of every trial)
     if (!it.steps?.length && !it.indexFrom) {
       if (it.nominal) return it.amount * (inflationAdjusted ? index / indexOf(it.startYear) : 1) * Math.pow(1 + it.growth, y - it.startYear);
       return it.amount * (inflationAdjusted ? index : 1) * Math.pow(1 + it.growth, y - plan.startYear);
@@ -283,7 +242,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
     const steps = [...(it.steps ?? [])].sort((p, q) => at(p) - at(q));
     let cur = value(it.amount, it.startYear, !!it.nominal, false);
     for (const st of steps) if (at(st) <= y) cur = value(st.amount, at(st), st.nominal ?? !!it.nominal, true);
-    // a change inside the year: the old amount until its date, the new one after
     const inside = steps.filter((st) => at(st) > y && at(st) < y + 1);
     if (!inside.length) return cur;
     let total = 0, prev = y, amt = cur;
@@ -293,7 +251,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
     }
     return total + amt * (y + 1 - prev);
   };
-  /** People retired by a milestone reached in an earlier year. */
   const retiredBy = new Set<string>();
   let seppAmount = 0;
   const gp = s.glidePath;
@@ -309,7 +266,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
   for (let y = plan.startYear, i = 0; y <= end; y++, i++) {
     indexAt[y] = index;
     for (const [id, bal] of Object.entries(opening)) if (byId.get(id)!.startYear === y) state.balance[id] = bal;
-    // A separation: the leaving person's accounts pass to the one staying, who keeps a share of every account.
     for (const e of separations) {
       if (e.year !== y || departed.has(e.personId)) continue;
       const stayer = plan.people.find((p) => p.id !== e.personId);
@@ -332,8 +288,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
     const alive = plan.people.filter((p) => ages[p.id] <= p.lifeExpectancy && !departed.has(p.id) && home(p));
     if (householdStart === null) householdStart = Math.max(1, alive.length);
     if (alive.length === 0) break;
-    // The first two people are the couple (joint filing, spousal and survivor benefits); each later person is another
-    // household member (a parent, an adult child) whose own benefits add to the household's.
     const coupleIds = plan.people.slice(0, 2).map((p) => p.id);
     const couple = alive.filter((p) => coupleIds.includes(p.id));
     const others = alive.filter((p) => !coupleIds.includes(p.id));
@@ -341,8 +295,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
     const isAlive = (id: string) => alive.some((p) => p.id === id);
     const working = (id: string) => isAlive(id) && ages[id] < (s.retirementAge[id] ?? 200) && !retiredBy.has(id);
     const residence = stateIn(y);
-    // Dependents from the child events: under 17 for the child tax credit, 17 to 18 and college students for the
-    // $500 credit, and the first four college years for the American Opportunity credit.
     let kids = 0, otherDeps = 0, students = 0, kidsUnder13 = 0;
     for (const c of childEvents) {
       if (c.kind !== 'child') continue;
@@ -370,13 +322,11 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       accounts.find((x) => x.ownerId === ownerId && x.kind === (roth ? 'roth' : 'traditional')) ??
       accounts.find((x) => x.kind === (roth ? 'roth' : 'traditional'));
 
-    // Incomes.
     for (const inc of plan.incomes) {
       if (!isAlive(inc.ownerId)) continue;
       const stop = inc.endYear ?? (inc.kind === 'salary' || inc.kind === 'selfEmployment'
         ? plan.people.find((p) => p.id === inc.ownerId)!.birthYear + (s.retirementAge[inc.ownerId] ?? 200) - 1
         : inc.kind === 'rsu' ? inc.startYear + Math.max(1, inc.vestYears ?? 4) - 1 : end);
-      // exact start and end points (engine/dates.ts) replace the whole years and prorate the year's amount
       let share = 1;
       if (inc.start || inc.end) {
         const ts = inc.start ? resolve(inc.start, plan, reachedAt) : inc.startYear, te = inc.end ? resolve(inc.end, plan, reachedAt) : stop + 1;
@@ -398,15 +348,12 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
           const h = accounts.find((x) => x.kind === 'hsa' && x.ownerId === inc.ownerId) ?? accounts.find((x) => x.kind === 'hsa');
           if (h) { const v = inc.employerHsa * index; deposit(h.id, v); match += v; }
         }
-        // a contribution set in dollars (today's, kept up with inflation) becomes its share of the year's pay
         const cRate = inc.contributionAmount ? Math.min(1, (inc.contributionAmount * index) / Math.max(1, amt)) : (inc.contributionRate ?? 0);
         if (cRate) {
           const age = ages[inc.ownerId];
           const limit = (lim['401k'] + (age >= 60 && age <= 63 ? lim['401kCatchUp60to63'] : age >= 50 ? lim['401kCatchUp50'] : 0)) * ri;
-          // One limit a person across every employer's plan.
           const employee = Math.max(0, Math.min(amt * cRate, limit - (deferredBy[inc.ownerId] ?? 0)));
           deferredBy[inc.ownerId] = (deferredBy[inc.ownerId] ?? 0) + employee;
-          // The deferral, split between the pre-tax and the Roth side; a Roth deferral leaves take-home pay, after tax.
           const rothShare = rothByYear && rothByYear[y] !== undefined ? rothByYear[y] : Math.max(0, Math.min(1, inc.contributionRothShare ?? (inc.contributionRoth ? 1 : 0)));
           for (const [roth, part] of [[false, employee * (1 - rothShare)], [true, employee * rothShare]] as const) {
             const acc = plan401(inc.ownerId, roth);
@@ -432,8 +379,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
           contributions[taxableAcc.id] = (contributions[taxableAcc.id] ?? 0) + spread;
         }
       } else if (inc.kind === 'rsu') {
-        // The grant's value vests in equal parts; vested shares are wages but stay invested, not cash.
-        // Equal parts a year; with a cliff, nothing vests in the first years and the parts held back vest together.
         const part = amt / Math.max(1, inc.vestYears ?? 4), done = y - inc.startYear, cliff = Math.max(0, Math.min((inc.vestYears ?? 4) - 1, inc.vestCliffYears ?? 0));
         const vest = done < cliff ? 0 : done === cliff ? part * (cliff + 1) : part;
         income[inc.id] = vest;
@@ -445,8 +390,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       } else if (inc.kind === 'bonus') wages += amt;
       else if (inc.kind === 'selfEmployment') {
         selfEmp += amt;
-        // The health insurance deduction, up to the profit; then a solo 401(k) deferral and the employer contribution
-        // (SEP IRA or solo 401(k)), inside the person's deferral limit and the plan's total limit (section 415(c)).
         const premium = Math.min(amt, (inc.healthPremium ?? 0) * index);
         sePremium += premium;  // a deduction only: the premium itself is an expense of the plan
         const age = ages[inc.ownerId];
@@ -466,7 +409,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       else if (inc.taxable && inc.nlBox2 && a.taxCountry === 'NL') box2 += amt;
       else if (inc.taxable) otherOrdinary += amt;
       else untaxedIncome += amt;
-      // Income from abroad: pay for work abroad can be excluded; foreign tax paid feeds the credit, by basket.
       if (inc.abroad || inc.foreignTaxRate) {
         const base = income[inc.id], paid = base * (inc.foreignTaxRate ?? 0);
         const work = inc.kind === 'salary' || inc.kind === 'selfEmployment';
@@ -478,20 +420,16 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
         else fo.taxOther += paid;
       }
     }
-    // Workplace deferrals leave pay before it reaches cash.
     const deferredPreTax = preTax;
 
-    // Social Security, with the survivor taking the larger benefit.
     let ssTotal = 0;
     const ssByPerson: Record<string, number> = {};
-    // Medicare for SSDI recipients: from 24 months after benefits start (the year it begins)
     const ssdiMedicare: Record<string, number> = {};
     for (const ss of plan.socialSecurity) if (ss.ssdi && ss.ssdiOnset) ssdiMedicare[ss.ownerId] = Math.floor(yearOf(ss.ssdiOnset) + 5 / 12 + 2);
     for (const ss of plan.socialSecurity) {
       const p = plan.people.find((q) => q.id === ss.ownerId);
       if (!p || departed.has(ss.ownerId)) continue;
       if (ss.ssdi && ss.ssdiOnset) {
-        // SSDI: unreduced, from the end of the 5-month waiting period after onset; prorated in the first year
         const from = yearOf(ss.ssdiOnset) + 5 / 12;
         const sh = shareOfYear(y, from, Infinity);
         if (sh > 0) ssByPerson[ss.ownerId] = ss.pia * 12 * sh * ssIndex * Math.pow(1 + (a.benefitCola ?? 0), y - plan.startYear);
@@ -500,8 +438,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       const claimYear = p.birthYear + ss.claimAge;
       if (y >= claimYear) ssByPerson[ss.ownerId] = benefitAtClaim(ss.pia, ss.claimAge) * 12 * ssIndex * Math.pow(1 + (a.benefitCola ?? 0), y - plan.startYear);
     }
-    // A spouse receives the larger of the own benefit and half the partner's PIA (reduced for an early claim), once
-    // both have claimed.
     if (couple.length === 2 && a.filingStatus === 'mfj') {
       for (const ss of plan.socialSecurity.filter((s) => coupleIds.includes(s.ownerId))) {
         const other = plan.socialSecurity.find((o) => o.ownerId !== ss.ownerId && coupleIds.includes(o.ownerId));
@@ -510,12 +446,10 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
         ssByPerson[ss.ownerId] = Math.max(ssByPerson[ss.ownerId], spousal);
       }
     }
-    // a widowed partner keeps the larger of the couple's two benefits
     const coupleSs = coupleIds.map((id) => ssByPerson[id] ?? 0);
     ssTotal = (couple.length === 2 ? coupleSs.reduce((t, v) => t + v, 0) : Math.max(0, ...coupleSs))
       + others.reduce((t, p) => t + (ssByPerson[p.id] ?? 0), 0);
 
-    // Required minimum distributions.
     let rmd = 0;
     for (const x of accounts) {
       if (x.kind !== 'traditional' || !isAlive(x.ownerId)) continue;
@@ -529,7 +463,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       rmd += amt;
     }
 
-    // Inherited IRAs: equal shares of the balance over the ten years, all of it by the tenth year (ordinary income).
     for (const x of accounts) {
       if (!x.inheritedYear || y < x.inheritedYear || state.balance[x.id] <= 0) continue;
       const left = x.inheritedYear + 10 - y;
@@ -538,8 +471,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       withdrawals[x.id] = (withdrawals[x.id] ?? 0) + amt;
       rmd += amt;
     }
-    // 72(t) SEPP: a fixed payment from the traditional accounts (amortization at 5% over the single life expectancy,
-    // about 85 less the age), penalty-free, from the start until the later of five years and age 59½.
     if (s.sepp?.enabled && y >= s.sepp.startYear) {
       const owner = plan.people[0];
       const age0 = s.sepp.startYear - owner.birthYear;
@@ -557,14 +488,12 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
         }
       }
     }
-    // Rent from rental properties, net of vacancy and costs (ordinary income).
     for (const x of accounts) {
       if (x.kind !== 'asset' || !x.rent || state.balance[x.id] <= 0) continue;
       const net = x.rent * index * (1 - (x.vacancy ?? 0)) * (1 - (x.rentalCosts ?? 0));
       income['rent_' + x.id] = net;
       otherOrdinary += net;
     }
-    // Student loan forgiveness: the balance left disappears and counts as income (taxable from 2026).
     for (const d of accounts) {
       if (d.kind === 'debt' && d.forgiveYear === y && state.balance[d.id] < 0) {
         const forgiven = -state.balance[d.id];
@@ -574,7 +503,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       }
     }
 
-    // Expenses, paid first from their 529 where set.
     const retired = plan.people.every((p) => !working(p.id));
     let totalExpenses = 0, fsaSpend = 0;
     for (const e of plan.expenses) {
@@ -591,7 +519,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       let amt = eShare * (e.incomeShare ? e.incomeShare * ((e.incomeBasis === 'all' ? Object.values(income).reduce((t, v) => t + v, 0) + ssTotal : wages + selfEmp)) : amountIn(y, index, e));
       if (!e.id.startsWith('ev_sup_')) amt *= expenseFactor;
       amt *= hhScale;
-      // a shared plan (a family streaming plan, a Prime household): the plan pays its share of the shared price
       if (e.sharedWith) amt /= 1 + Math.max(0, e.sharedWith);
       if (e.coverage) amt = outOfPocket(amt, { deductible: e.coverage.deductible * index, coinsurance: e.coverage.coinsurance, oopMax: e.coverage.oopMax * index });
       if (e.fundedBy && state.balance[e.fundedBy] > 0) {
@@ -600,7 +527,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
         withdrawals[e.fundedBy] = (withdrawals[e.fundedBy] ?? 0) + take;
         amt -= take;
       }
-      // the share someone outside the plan pays, over each stretch's part of the year
       if (e.paidBy?.length) {
         let covered = 0;
         for (const b of e.paidBy) covered += Math.min(1, Math.max(0, b.share)) * shareOfYear(y, yearOf(b.from), b.to ? yearOf(b.to) : Infinity);
@@ -614,10 +540,8 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       }
       if (e.fsa) fsaSpend += amt;
     }
-    // Repayments of spending paid back (untaxed), and FSA spending taken out of taxable pay (2026 limit $3,400, indexed).
     if (reimbursements[y]) { income['__reimbursed'] = reimbursements[y]; untaxedIncome += reimbursements[y]; }
     if (fsaSpend > 0 && wages > 0) preTax += Math.min(fsaSpend, 3400 * index, wages);
-    // Paycheck deductions of each salary paid this year: spending, and wages left out of income tax (and payroll tax)
     let ficaExcluded = 0;
     for (const inc of plan.incomes) {
       if (inc.kind !== 'salary' || !inc.deductions?.length || !(income[inc.id] > 0)) continue;
@@ -630,7 +554,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
         if (d.treatment === 'all') ficaExcluded += amt;
       }
     }
-    // Cash back: each credit card returns its rate on the share of the year's spending charged to it (a rebate, untaxed).
     {
       const spend = totalExpenses;
       let shareLeft = 1;
@@ -640,7 +563,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
         const cb = spend * share * c.cashBackRate!;
         if (cb > 0) { income['cb_' + c.id] = cb; untaxedIncome += cb; }
       }
-      // cards with rates by category: each category's card spending goes to the best rate under its cap (engine/cards.ts)
       const rated = accounts.filter((c) => c.kind === 'debt' && c.rewards?.length);
       if (rated.length) {
         const byCat: Partial<Record<SpendCategory, number>> = {};
@@ -651,8 +573,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
         if (fees > 0) { expenses['__cardFees'] = fees; totalExpenses += fees; }
       }
     }
-    // Flexible spending: the discretionary share of each expense is cut while the portfolio sits under its high by the
-    // chosen share, and raised while it sits above where it began by the chosen share (all in today's dollars).
     let flexChange = 0, notSpending = 0, saleGross = 0;
     const discretionary = plan.expenses.reduce((t, e) => t + (expenses[e.id] ?? 0) * (e.discretionary ?? 0), 0);
     if (s.flex?.enabled && y >= (s.flex.from ?? -Infinity) && y <= (s.flex.to ?? Infinity)) {
@@ -662,7 +582,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       const rules = [{ drop: s.flex.drop, cut: s.flex.cut }, ...(s.flex.rules ?? [])].sort((p2, q2) => p2.drop - q2.drop);
       let cut = 0;
       if (s.flex.interpolate) {
-        // in a line from no cut at no drop through each rule's point, held past the last
         let px = 0, py = 0;
         for (const r of rules) { if (down <= r.drop) { cut = py + (r.cut - py) * (down - px) / Math.max(1e-9, r.drop - px); break; } px = r.drop; py = r.cut; cut = r.cut; }
       } else for (const r of rules) if (down > r.drop) cut = r.cut;
@@ -682,12 +601,9 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       state.balance[d.id] = -(owed - pay);
       expenses[d.id] = pay;
       totalExpenses += pay;
-      // what the spending metric leaves out, by the Metrics settings: mortgage payments or their principal, debt principal
       const sp = a.metrics?.spendingDebts;
       if (sp) { const home = !!d.securedBy; notSpending += home ? (sp.mortgage === 'none' ? pay : sp.mortgage === 'interest' ? principal : 0) : (sp.debtPrincipal === false ? principal : 0); }
     }
-    // Health insurance tied to income: Medicare from 65 (IRMAA on MAGI two years back), and the ACA with its credit
-    // for retirees under 65 (on last year's MAGI, the best estimate before the year's own taxes are known).
     let medicare = 0, aca = 0;
     if (hc.medicare) {
       const back = magiBy[y - 2] ?? magiBy[plan.startYear] ?? 0;
@@ -700,8 +616,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
     if (medicare > 0) { expenses['__medicare'] = medicare; totalExpenses += medicare; }
     if (aca > 0) { expenses['__aca'] = aca; totalExpenses += aca; }
     const charityAll = (dd.charity ?? 0) * index;
-    // Qualified charitable distributions: the gift paid from the IRAs of owners 71 or older, first from the RMD they
-    // took, up to the yearly limit a person; it leaves income and the itemized deduction.
     let qcd = 0;
     const rmdAll = rmd;
     if (s.qcd && charityAll > 0) {
@@ -719,11 +633,9 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
     }
     const charity = charityAll - qcd;
     if (charity > 0) { expenses['__charity'] = charity; totalExpenses += charity; }
-    // Spending an HSA may cover tax-free: the year's healthcare expenses and premiums.
     const medicalSpend = plan.expenses.filter((e) => e.kind === 'healthcare').reduce((t, e) => t + (expenses[e.id] ?? 0), 0) + medicare + aca;
     const hsaOwner = accounts.find((x) => x.kind === 'hsa')?.ownerId;
     let hsaDrawn = 0;
-    // Itemized deductions: interest on home-secured debt, property tax on real estate.
     let mortgageInterest = 0, propertyTax = 0;
     for (const d of accounts) {
       if (d.kind === 'debt' && d.securedBy && byId.get(d.securedBy)?.realEstate !== false) {
@@ -737,25 +649,19 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
     }
     if (propertyTax > 0) { expenses['__propertyTax'] = propertyTax; totalExpenses += propertyTax; }
 
-    // Retirement spending rules replace the plan's living expenses once everyone has retired.
     if (retired && s.spending !== 'expenses') {
       const portfolio = liquid(state, accounts, y, (id) => ages[id]);
       const living = plan.expenses.filter((e) => e.kind === 'living').reduce((t, e) => t + (expenses[e.id] ?? 0), 0);
       let target: number;
       if (s.spending === 'fixedPercent') target = portfolio * s.spendingRate;
       else if (s.spending === 'vpw') {
-        // Variable percentage withdrawal: the payment which spends the portfolio to zero over the years left at the
-        // portfolio's expected real return, recomputed each year.
         const r = Math.max(0.0001, (a.returns.stocks * 0.6 + a.returns.bonds * 0.4) - a.inflation);
         const n = Math.max(1, end - y + 1);
         target = (portfolio * r) / (1 - Math.pow(1 + r, -n));
       } else if (s.spending === 'cape') {
-        // CAPE-based rule (Early Retirement Now): a base rate plus a weight times the earnings yield, 1/CAPE.
         const c = s.cape ?? { now: 30, base: 0.0175, weight: 0.5 };
         target = portfolio * (c.base + c.weight / Math.max(1, capeNow));
       } else if (s.spending === 'textbook') {
-        // The textbook rule: the chosen share of the portfolio in the first retirement year, then that amount with
-        // inflation, whatever the markets do.
         if (guardrailSpend === null) guardrailSpend = portfolio * s.spendingRate;
         else guardrailSpend *= 1 + path.inflation[Math.max(0, i - 1)];
         target = guardrailSpend;
@@ -776,7 +682,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       expenses['__spending'] = target;
     }
 
-    // Voluntary contributions while the owner works.
     let voluntary = 0, iraIn = 0, rothIn = 0;
     const firstWorker = alive.find((p) => working(p.id));
     if (firstWorker) {
@@ -784,7 +689,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       const iraCap = (lim.ira + (age >= 50 ? lim.iraCatchUp50 : 0)) * ri;
       const ira = Math.min(s.iraContribution * index, iraCap);
       let roth = Math.min(s.rothIraContribution * index, Math.max(0, iraCap - ira));
-      // Without a backdoor, a direct Roth IRA contribution shrinks through the phase-out range (on last year's MAGI).
       if (!s.backdoorRoth) {
         const [lo, hi] = lim.rothIraPhaseOut[status].map((v: number) => v * ri);
         const magi = magiBy[y - 1] ?? 0;
@@ -797,7 +701,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       if (tIra && ira > 0) { deposit(tIra.id, ira); preTax += ira; voluntary += ira; iraIn = ira; }
       if (rIra && roth > 0) { deposit(rIra.id, roth); voluntary += roth; rothIn = roth; }
       if (hsaAcc && hsa > 0) { deposit(hsaAcc.id, hsa); preTax += hsa; voluntary += hsa; }
-      // Mega backdoor Roth: after-tax 401(k) money converted to Roth, within the 415(c) total less deferrals and match.
       if (s.megaBackdoor && rIra) {
         const room = lim.total415c * ri - (deferredBy[firstWorker.id] ?? 0) - match;
         const mega = Math.max(0, Math.min(s.megaBackdoor * index, room));
@@ -805,7 +708,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       }
     }
 
-    // Dividends and interest of taxable accounts, taxed this year and reinvested.
     let qualified = 0, interest = 0, paidOut = 0;
     const paidOutBy: Record<string, number> = {};
     for (const x of accounts) {
@@ -817,13 +719,11 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       qualified += div * q;
       interest += int * (1 - Math.max(0, Math.min(1, x.municipalShare ?? 0))) + div * (1 - q);
       if (x.foreignWithholding) { fo.passiveIncome += div; fo.taxPassive += div * x.foreignWithholding; }
-      // Paid out: the income reaches cash this year and leaves the account's growth.
       if (x.dividendsPaidOut) { paidOutBy[x.id] = div + int; paidOut += div + int; income['div_' + x.id] = div + int; }
     }
     interest += Math.max(0, state.balance[cashAcc.id]) * Math.max(0, path.cash[i]);
 
     let conversion = 0;
-    // Scheduled transfers' taxable parts: traditional money leaving tax deferral, gains realized, early withdrawals.
     let xTrad = 0, xGains = 0, xEarly = 0, transferred = 0, collectGain = 0;
     const flatRate = a.taxModel?.kind === 'flat' ? a.taxModel.rate : undefined;
     const serviceBusiness = plan.incomes.some((q) => q.kind === 'selfEmployment' && q.serviceBusiness);
@@ -834,7 +734,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       ? { ...fo, earnedBy: Object.values(fo.earnedBy), exclusion: !!a.expat?.exclusion, housing: (a.expat?.housing ?? 0) * index,
         carryGeneral: carried(ftcCarry.general), carryPassive: carried(ftcCarry.passive) } : undefined;
     function computeTaxNow(tr: number, g: number, e: number, conv = conversion) {
-      // HSA money beyond the year's medical spending is income, with 20% more before 65.
       const hsaOver = Math.max(0, hsaDrawn - medicalSpend);
       const netGains = g + harvested + xGains - lossCarry, lossUsed = Math.min(3000, Math.max(0, -netGains));
       return computeTax({ year: y, status, index: ri, wages, ficaExcluded, selfEmployment: selfEmp, otherOrdinary: otherOrdinary + collectGain + rmd + conv + tr + xTrad + hsaOver - lossUsed,
@@ -853,7 +752,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
         saverContributions: alive.map((p) => (deferredBy[p.id] ?? 0) + (p.id === firstWorker?.id ? iraIn + rothIn : 0)) });
     }
     let harvested = 0;
-    // Roth conversion up to the chosen bracket's top.
     if (s.rothConversionBracket > 0 && y >= (s.rothConversionStart ?? 0) && y <= (s.rothConversionEnd ?? 9999)) {
       const base = computeTaxNow(0, 0, 0, 0);
       const room = bracketTop(s.rothConversionBracket, status, y, ri) - base.ordinaryTaxable;
@@ -870,7 +768,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       }
     }
 
-    // Conversions of a set amount in a set year.
     for (const mc of s.manualConversions ?? []) {
       if (mc.year !== y || mc.amount <= 0) continue;
       let left = mc.amount * index;
@@ -883,7 +780,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       }
     }
 
-    // Scheduled transfers between accounts, with the tax each move causes.
     for (const tf of s.transfers ?? []) {
       if (y < tf.startYear || y > (tf.endYear ?? tf.startYear)) continue;
       const from = byId.get(tf.from), to = byId.get(tf.to);
@@ -902,7 +798,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
         if (to?.kind === 'roth') conversion += take;
         else { xTrad += take; if (ages[from.ownerId] < 59.5) xEarly += take; }
       } else if (from.kind === 'hsa') hsaDrawn += take;
-      // Money given away or otherwise leaving the plan: the tax of the withdrawal applies, and it shows as a gift.
       if (!to) { expenses['__gifts'] = (expenses['__gifts'] ?? 0) + take; transferred += take; continue; }
       state.balance[to.id] += take;
       if (to.kind === 'taxable') state.basis[to.id] += take;
@@ -910,22 +805,16 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       transferred += take;
     }
 
-    // Assets sold this year: the gain over the cost basis is a long-term gain, after selling costs and, for the home
-    // lived in, the exclusion of $250,000 a person ($500,000 filing jointly). An asset with no basis entered is taken as
-    // sold at cost. The value is the year's opening value; the sale itself settles with the year's returns below.
     for (const x of accounts) {
       if (x.kind !== 'asset' || x.saleYear !== y || x.costBasis === undefined) continue;
       const price = Math.max(0, state.balance[x.id]);
       const gain = Math.max(0, price * (1 - (x.sellingCosts ?? 0)) - x.costBasis);
       const excl = x.primaryResidence ? Math.min(gain, status === 'mfj' ? 500000 : 250000) : 0;
       assetGain += gain; homeExclusion += excl;
-      // a collectible's gain (coins, cards, plush toys) is taxed at ordinary rates up to 28%, not the long-term rates
       if (x.collectible) collectGain += gain - excl; else xGains += gain - excl;
     }
 
-    // Taxes and withdrawals, solved together.
     const inflows = wages - deferredPreTax + selfEmp + otherOrdinary + untaxedIncome + ssTotal + rmd + paidOut;
-    // Harvest gains in the 0% band: sell and rebuy taxable holdings, raising the basis, up to the band's top.
     if (s.harvestZeroGains) {
       const t0 = computeTaxNow(0, 0, 0);
       const room = Math.max(0, zeroGainsTop(status, y, ri) - t0.taxableIncome);
@@ -941,14 +830,12 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
     let shortfall = 0;
     const credit: Record<string, number> = {};
     const outflows = totalExpenses + (voluntary - (preTax - deferredPreTax)) + (voluntary > 0 ? 0 : 0);
-    // Voluntary pre-tax contributions (IRA, HSA) and Roth IRA come out of cash flow like an expense.
     const cashOut = totalExpenses + voluntary;
     for (let pass = 0; pass < 8; pass++) {
       const deficit = cashOut + tax.total - inflows - withdrawn;
       if (deficit <= 0.5) break;
       const got = withdraw(deficit);
       if (got.amount <= 0.01) {
-        // A line of credit (HELOC) covers what the accounts cannot, up to its limit; the loan grows and is repaid like a debt.
         let left = deficit;
         for (const d of accounts) {
           if (d.kind !== 'debt' || !d.creditLimit || left <= 0.5) continue;
@@ -967,10 +854,8 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
     }
     void outflows;
 
-    /** Traditional money which still fits under the shield's limit this year, given what was drawn so far. */
     function shieldRoom(drawnNow: number): number {
       const t = computeTaxNow(fromTrad + drawnNow, gains, early);
-      // every target at once (ProjectionLab's tax strategy): the room is the tightest of them
       const targets = [...new Set([s.shield, ...(s.shields ?? [])].filter((x): x is NonNullable<typeof x> => !!x && x !== 'none'))];
       let room = Infinity;
       for (const sh of targets) {
@@ -986,7 +871,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       let left = need, traditional = 0, g = 0, e = 0, amount = 0;
       const order: WithdrawalStep[] = s.withdrawalOrderLater && (s.withdrawalOrderLater.milestoneId ? reachedAt[s.withdrawalOrderLater.milestoneId] !== undefined && y >= reachedAt[s.withdrawalOrderLater.milestoneId] : y >= s.withdrawalOrderLater.year) ? s.withdrawalOrderLater.order : s.withdrawalOrder;
       if (s.withdrawalMethod === 'proportional') {
-        // Cash first, then every other account in proportion to its balance, in one pass.
         const cash = accounts.filter((x) => x.kind === 'cash' && state.balance[x.id] > 0);
         for (const x of cash) {
           const take = Math.min(left, state.balance[x.id]);
@@ -1041,7 +925,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       return { amount, traditional, gains: g, early: e };
     }
 
-    // A surplus fills the cash target, then the taxable account.
     const surplus = inflows + withdrawn - cashOut - tax.total;
     if (surplus > 0) {
       const target = s.cashTarget * index;
@@ -1050,7 +933,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       if (toCash > 0) contributions[cashAcc.id] = (contributions[cashAcc.id] ?? 0) + toCash;
       let rest = surplus - toCash;
       if (rest > 0 && s.surplusTo === 'debt') {
-        // Pay debts down, the highest rate first, before investing.
         for (const d of accounts.filter((q) => q.kind === 'debt' && state.balance[q.id] < 0).sort((p, q) => (q.interestRate ?? 0) - (p.interestRate ?? 0))) {
           const pay = Math.min(rest, -state.balance[d.id]);
           state.balance[d.id] += pay; rest -= pay;
@@ -1066,8 +948,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
     }
     if (shortfall > 1 && depletionYear === null) depletionYear = y;
 
-    // Provider IRA matches (Robinhood, Webull): the year's contributions earn the match, deposited in the account; a
-    // withdrawal while a match is younger than the holding period forfeits it (the clawback).
     for (const x of accounts) {
       const pm = x.providerMatch;
       if (!pm) continue;
@@ -1082,7 +962,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       if (m > 0) { state.balance[x.id] += m; matchLedger[x.id].push({ year: y, amount: m }); match += m; }
     }
 
-    // Returns, appreciation, sales.
     let investmentReturn = 0;
     for (const x of accounts) {
       if (LIQUID.includes(x.kind)) {
@@ -1107,7 +986,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
         }
       }
     }
-    // Cash beyond the target moves into the taxable account after returns.
     const excess = state.balance[cashAcc.id] - s.cashTarget * index * (1 + path.inflation[i]);
     if (excess > 0 && cashAcc.id !== taxableAcc.id) {
       state.balance[cashAcc.id] -= excess;
@@ -1121,7 +999,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
     const liquidNW = liquid(state, accounts, y, (id) => ages[id])
       + (debtRule === 'none' ? 0 : accounts.filter((x) => x.kind === 'debt' && (debtRule === 'all' || !x.securedBy)).reduce((t, x) => t + Math.min(0, state.balance[x.id]), 0));
     const realExpenses = totalExpenses / index;
-    // Real assets and the debts they secure.
     let realNet = 0;
     for (const x of accounts) {
       if (x.kind === 'asset') realNet += balances[x.id];
@@ -1130,8 +1007,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
     const fiBase = s.fiCountsRealAssets ? liquidNW + realNet : liquidNW;
     if (fiYear === null && fiBase / index * s.safeWithdrawalRate >= realExpenses && realExpenses > 0) fiYear = y;
     const nwMilestone = s.fiCountsRealAssets === false ? netWorth - realNet : netWorth;
-    // Coast FI: the invested balance which, with no more saving, grows to the financial independence number by the first
-    // retirement; debt-free: every debt paid off.
     const coastYears = Math.max(0, Math.min(...plan.people.map((p) => p.birthYear + (s.retirementAge[p.id] ?? 200))) - y);
     const coastReturn = a.returns.stocks * 0.8 + a.returns.bonds * 0.2 - a.inflation;
     const coastReached = realExpenses > 0 && liquidNW / index >= realExpenses / (s.safeWithdrawalRate || 0.04) / Math.pow(1 + coastReturn, coastYears);
@@ -1158,7 +1033,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
 
     const gross = wages + selfEmp + otherOrdinary + untaxedIncome + ssTotal + paidOut;
     { const net = gains + harvested + xGains - lossCarry; lossCarry = net < 0 ? Math.max(0, -net - 3000) : 0; }
-    // The foreign tax credit's carryover: the credit used comes from the oldest years first; this year's unused tax is kept.
     if (tax.ftc) {
       for (const [b, used, fresh] of [[ftcCarry.general, tax.ftc.usedGeneral, tax.ftc.newGeneral], [ftcCarry.passive, tax.ftc.usedPassive, tax.ftc.newPassive]] as const) {
         b.push({ y, amt: fresh });
@@ -1214,7 +1088,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
         marginalRate: tax.marginalRate,
         withheld: (() => { let w = 0; for (const x of accounts) { const d = withdrawals[x.id] ?? 0; if (x.kind === 'traditional') w += d * (a.withholdTraditional ?? 0); else if (x.kind === 'taxable') w += d * (a.withholdTaxable ?? 0); } return w || undefined; })(),
         effectiveRate: ((b) => (b > 0 ? (tax.total - (a.metrics?.rateWithoutLocal ? tax.local ?? 0 : 0) + (a.metrics?.rateWithProperty ? propertyTax : 0)) / b : 0))(a.metrics?.taxRateBase === 'agi' ? tax.agi : a.metrics?.taxRateBase === 'taxable' ? tax.taxableIncome : gross + (() => {
-          // the Metrics settings' extra income: return of capital, tax-free withdrawals, and non-taxable sale proceeds
           const m = a.metrics, sum = (kinds: string[]) => accounts.filter((x) => kinds.includes(x.kind)).reduce((t, x) => t + (withdrawals[x.id] ?? 0), 0);
           return (m?.rateReturnOfCapital ? Math.max(0, sum(['taxable']) - gains) : 0) + (m?.rateTaxFree ? sum(['roth', 'hsa']) : 0) + (m?.rateSaleProceeds ? Math.max(0, saleGross - assetGain) : 0);
         })()),
@@ -1245,7 +1118,6 @@ function liquid(state: State, accounts: Account[], y?: number, ageOf?: (id: stri
   return accounts.filter((x) => LIQUID.includes(x.kind) && isLiquid(x, y, ageOf)).reduce((t, x) => t + Math.max(0, state.balance[x.id]), 0);
 }
 
-/** Whether an account counts as liquid in a year, by its liquidity setting (liquidFrom). */
 function isLiquid(x: Account, y?: number, ageOf?: (id: string) => number): boolean {
   const r = x.liquidFrom ?? 'now';
   if (r === 'now') return true;
@@ -1254,7 +1126,6 @@ function isLiquid(x: Account, y?: number, ageOf?: (id: string) => number): boole
   return (ageOf?.(x.ownerId) ?? 0) >= (x.qualifiedAge ?? 59.5);
 }
 
-/** Whether an account's money can be drawn in a year, by its withdrawal rule (withdrawRule). */
 export function drawable(x: Account, y: number, age: number): boolean {
   const r = x.withdrawRule ?? 'always';
   if (r === 'always') return true;

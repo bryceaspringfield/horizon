@@ -25,7 +25,6 @@ import { accountName, changePassword, deleteAccount, keepThisCopy, MODE_KEY, mov
 import { install, installed, useInstallOffer } from './install';
 import { hasVault, lock, openExport, removePassword, sealExport, setPassword } from './vault';
 
-/** The app's state as the store saves it. */
 const snapshotOfState = () => JSON.stringify({ state: useStore.getState(), version: 3 });
 
 const SYNC_LABEL: Record<SyncStatus, string> = { saved: 'Saved', saving: 'Saving…', offline: 'Offline, will retry', conflict: 'Changed on another device', signedOut: 'Signed out' };
@@ -36,7 +35,6 @@ function useSync() {
   return s;
 }
 
-/** The account card: who is signed in, the password, signing out, and deleting the account. */
 function AccountCard() {
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
@@ -72,7 +70,6 @@ function AccountCard() {
   );
 }
 
-/** Where the plans are saved, and the switch between this device and Horizon's server. */
 function StorageCard() {
   const [user, setUser] = useState('');
   const [pw, setPw] = useState('');
@@ -115,7 +112,6 @@ function StorageCard() {
   );
 }
 
-/** Installing Horizon as an app on this device. */
 function InstallCard() {
   const offer = useInstallOffer();
   if (installed()) return (
@@ -207,11 +203,9 @@ const PAGES = {
 } as const;
 type PageKey = keyof typeof PAGES;
 
-/** The app's base path: /horizon/ on GitHub Pages, / when served locally. */
 const BASE = (() => {
   const b = import.meta.env.BASE_URL;
   if (b.startsWith('/')) return b.endsWith('/') ? b : b + '/';
-  // A relative base (local builds): the folder the app was opened from.
   const keys = Object.keys(PAGES);
   const parts = location.pathname.split('/');
   if (keys.includes(parts[parts.length - 1])) parts.pop(); else parts[parts.length - 1] = '';
@@ -237,7 +231,6 @@ export default function App() {
   const dark = useDark();
   const sync = useSync();
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; }, [dark]);
-  // Addresses are paths under the app's base (/horizon/taxes); an old #taxes link is turned into its path.
   useEffect(() => {
     const want = BASE + (page === 'dashboard' ? '' : page);
     if (location.pathname !== want || location.hash) history.replaceState(null, '', want);
@@ -249,7 +242,6 @@ export default function App() {
   }, []);
   const [title, Page] = PAGES[page];
   const undo = useUndo();
-  // Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) outside a text field undo and redo plan edits; inside one, the browser's own undo applies.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement)?.tagName ?? '')) return;

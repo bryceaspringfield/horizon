@@ -1,6 +1,3 @@
-// The strategy optimizer: tries every combination of Roth conversion bracket, withdrawal method, withdrawal shield,
-// and 0% gain realization on the plan, and ranks them by net legacy in today's dollars (with lifetime taxes and
-// whether the money lasts beside it). The plan's own setting is one of the candidates.
 import { netLegacy } from './estate';
 import { simulate } from './simulate';
 import type { Plan, Strategy } from './types';

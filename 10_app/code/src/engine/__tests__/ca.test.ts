@@ -46,7 +46,6 @@ describe('Quebec', () => {
 
 describe("Ontario's tax reduction", () => {
   it('cancels a small provincial tax', () => {
-    // a low income whose Ontario tax before reduction is under $600 pays none of it
     const r = caPerson({ employment: 0, other: 18000 }, 'ON');
     expect(r.ontario).toBe(0);
   });

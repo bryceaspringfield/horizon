@@ -1,5 +1,3 @@
-// The explanation behind each field's info icon, by the field's label (Bryce, 2026-11-23). Drafted by
-// 99_overall/code/89_help_drafts.py, then reviewed and corrected (99_overall/output/help/fixes.json); a field's own hint takes precedence.
 export const HELP: Record<string, string> = {
   "Returns": "Choose how the app simulates returns. 'Random, from your assumptions' uses your projected numbers, 'Random 5-year blocks' shuffles real market stretches from 1928 to 2025, and 'Every historical start year' tests the plan from each past start date.",
   "Trials": "How many random simulations to run. More trials give a steadier picture of what might happen; 1,000 is a good default, and you can go up to 10,000 for finer detail.",

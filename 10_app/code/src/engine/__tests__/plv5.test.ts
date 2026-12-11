@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { importProjectionLab, isProjectionLabExport } from '../projectionlab';
 import v5 from './fixtures/projectionlab_v5_synthetic.json';
 
-// A synthetic ProjectionLab 5 export (every value invented) following the v5 export structure, from the open-source
-// projectionlab-mcp project's test fixture (github.com/Backroads4Me/projectionlab-mcp, test/fixtures/v5-export.mjs).
 describe('ProjectionLab 5 export', () => {
   it('reads people, accounts, assets, debts, income, and expenses', () => {
     expect(isProjectionLabExport(v5)).toBe(true);

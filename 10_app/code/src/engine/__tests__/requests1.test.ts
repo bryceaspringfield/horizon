@@ -1,9 +1,6 @@
-// Requests from ProjectionLab's board, first batch: RSU cliffs, bonuses, the 401(k) Roth split, inflation-linked
-// accounts, a later withdrawal order, and capital loss carryforward.
 import { describe, expect, it } from 'vitest';
 import { examplePlan as example } from '../defaults';
 
-// these tests check mechanics on flat assumptions: the horizon bands (engine/assumptions.ts) are left out
 const examplePlan = (...args: Parameters<typeof example>) => { const p = example(...args); delete p.assumptions.horizons; return p; };
 import { meanPath, simulate } from '../simulate';
 import type { Plan } from '../types';
@@ -80,9 +77,7 @@ describe('requests from the board, batch 1', () => {
     const withLoss = simulate(structuredClone(p)).years[1];
     brok.costBasis = 2000000;
     const even = simulate(structuredClone(p)).years[1];
-    // sold at a loss: no gains tax, and $3,000 less ordinary income than the same sale at cost
     expect(withLoss.taxes.capitalGains).toBe(0);
-    // (the two plans draw slightly different amounts, since their taxes differ)
     const less = even.taxes.ordinaryTaxable! - withLoss.taxes.ordinaryTaxable!;
     expect(less).toBeGreaterThan(2900);
     expect(less).toBeLessThan(3001);

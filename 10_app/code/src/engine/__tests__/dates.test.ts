@@ -3,7 +3,6 @@ import { examplePlan } from '../defaults';
 import { resolve, shareOfYear, yearOf } from '../dates';
 import { expandEvents, simulate } from '../simulate';
 
-// Exact dates, event-tied points, plan-wide defaults, and contributions in dollars (Bryce, 2026-11-23).
 describe('dates and defaults', () => {
   it('turns a date into a fractional year and prorates the year', () => {
     expect(yearOf('2028-01-01')).toBe(2028);

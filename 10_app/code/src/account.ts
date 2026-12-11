@@ -1,14 +1,3 @@
-// Accounts on Horizon's server (40_sync_server): a username and a password, with the plans end-to-end encrypted.
-//
-// The password never leaves the browser. PBKDF2-SHA-256 (600,000 iterations, the account's random salt) turns it into
-// 64 bytes: the first 32 are the authentication key the server checks (it stores only a hash of it), the last 32 the
-// AES-256-GCM key which seals the plans before they are uploaded. The server holds only sealed data, so neither it nor
-// anyone reading its storage can read a plan, and a forgotten password cannot be recovered.
-//
-// The session (the server's token, the account's version, and the encryption key) lives in this tab's session storage,
-// or in local storage when "Stay signed in" is ticked. A sealed copy of the plans stays on the device for offline use;
-// edits upload a second and a half after the last change, naming the version they replace, and a save from another
-// device in between is reported as a conflict instead of being overwritten.
 import { SYNC_URL } from './syncConfig';
 import { clearDevice, hasVault, PLAIN_KEY } from './vault';
 
@@ -47,7 +36,6 @@ async function api(path: string, method: string, body?: unknown, token?: string)
   return { ok: res.ok, status: res.status, data };
 }
 
-/** The authentication key (sent) and the encryption key (kept) from a password and the account's salt. */
 async function keys(password: string, salt: string) {
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
   const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: unb64(salt) as BufferSource, iterations: ITERATIONS, hash: 'SHA-256' }, base, 512));
@@ -85,7 +73,6 @@ async function begin(username: string, token: string, version: number, enc: Uint
 
 const clean = (u: string) => u.trim().toLowerCase();
 
-/** Creates an account; it starts empty, or with the plans on this device when its owner chooses to bring them. */
 export async function signUp(username: string, password: string, remember: boolean, initial: string | null): Promise<string | null> {
   const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
   const k = await keys(password, salt);
@@ -97,7 +84,6 @@ export async function signUp(username: string, password: string, remember: boole
   return null;
 }
 
-/** Signs in; null on success, else the reason. */
 export async function signIn(username: string, password: string, remember: boolean): Promise<string | null> {
   const s = await api('/salt', 'POST', { username: clean(username) }).catch(() => null);
   if (!s) return 'The server cannot be reached.';
@@ -114,7 +100,6 @@ export async function signIn(username: string, password: string, remember: boole
   return null;
 }
 
-/** Resumes a session this tab or device kept; refreshes from the server when it answers, else uses the sealed copy. */
 export async function resume(): Promise<boolean> {
   const raw = sessionStorage.getItem(SESSION_KEY) ?? localStorage.getItem(SESSION_KEY);
   if (!raw) return false;
@@ -153,7 +138,6 @@ async function upload(text: string) {
   if (r.ok) { store({ ...session, version: r.data.version }); setStatus(pending && pending !== text ? 'saving' : 'saved'); }
 }
 
-/** Keeps the newer copy from the server after a conflict, dropping this device's unsaved edits. */
 export async function takeServerCopy() {
   if (!session) return;
   const r = await api('/data', 'GET', undefined, session.token).catch(() => null);
@@ -163,7 +147,6 @@ export async function takeServerCopy() {
   location.reload();
 }
 
-/** Keeps this device's copy after a conflict, replacing the server's. */
 export async function keepThisCopy() {
   if (!session || plain === null) return;
   const r = await api('/data', 'GET', undefined, session.token).catch(() => null);
@@ -172,7 +155,6 @@ export async function keepThisCopy() {
   await upload(plain);
 }
 
-/** Changes the password: new salt and keys, the plans re-sealed, and every other session signed out. */
 export async function changePassword(password: string): Promise<string | null> {
   if (!session || plain === null) return 'Not signed in.';
   const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
@@ -199,7 +181,6 @@ export async function deleteAccount(password: string): Promise<string | null> {
   return null;
 }
 
-/** Moves plans kept on this device to a new account on Horizon's server; the device's own copy is removed. */
 export async function moveToServer(username: string, password: string, remember: boolean, data: string): Promise<string | null> {
   const err = await signUp(username, password, remember, data);
   if (err) return err;
@@ -208,8 +189,6 @@ export async function moveToServer(username: string, password: string, remember:
   return null;
 }
 
-/** Moves the account's plans to this device alone. With the password, the account and its server copy are deleted;
- *  without it, the server keeps its copy and this device signs out. */
 export async function moveToDevice(deletePassword: string | null): Promise<string | null> {
   if (!session || plain === null) return 'Not signed in.';
   if (hasVault()) return 'This device still holds older password-protected plans. Sign out and open or erase those first.';
@@ -244,7 +223,6 @@ export async function signOut() {
   location.reload();
 }
 
-/** The storage the app persists through while signed in: the decrypted plans in memory, uploads debounced. */
 export const accountStorage = {
   getItem: async (): Promise<string | null> => plain,
   setItem: async (_name: string, value: string): Promise<void> => {

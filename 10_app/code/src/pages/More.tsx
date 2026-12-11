@@ -1,4 +1,3 @@
-// The estate, optimizer, plot builder, and single-year tax pages.
 import { useMemo, useState } from 'react';
 import { netLegacy } from '../engine/estate';
 import { optimize, type Candidate } from '../engine/optimize';
@@ -173,8 +172,6 @@ export function TaxYear() {
   );
 }
 
-/** The plan's notable tax events over its life (ProjectionLab's Tax Analytics): penalized withdrawals, RMDs, Roth
- * conversions, and tax-deferred withdrawals, in future dollars. */
 export function NotableEvents() {
   const { plan, proj } = useProjection();
   const trad = new Set(plan.accounts.filter((a) => a.kind === 'traditional').map((a) => a.id));
@@ -196,8 +193,6 @@ export function NotableEvents() {
   );
 }
 
-/** Each income of a year with its share of tax: ordinary income at the year's average income tax rate on ordinary income,
- * wages with payroll tax added (an average, not each item's marginal rate). */
 export function TaxByItem() {
   const { plan, proj } = useProjection();
   const [year, setYear] = useState(plan.startYear);

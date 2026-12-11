@@ -1,4 +1,3 @@
-// The dashboard's list of things worth a look in the plan (engine/warnings.ts); each leads to the page which fixes it.
 import { useMemo } from 'react';
 import { planWarnings } from '../engine/warnings';
 import { useProjection } from '../useProjection';

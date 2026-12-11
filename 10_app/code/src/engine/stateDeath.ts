@@ -1,20 +1,8 @@
-// State estate and inheritance taxes at the last death (20_tax_rules/input/state_death_taxes.json): exemptions from the
-// Tax Foundation's table of October 1, 2026, and each state's own brackets and method from its statute or form.
-//   excess  brackets on the estate above the exemption (CT, VT, HI, ME, MN, WA)
-//   whole   brackets on the whole estate, 0% below the exemption (OR, DC)
-//   credit  the old federal state death tax credit (26 U.S.C. 2011) on the estate less $60,000, less the same tax on the
-//           exemption (MA, RI)
-//   ny      New York's whole-estate table; its credit wipes the tax out up to the exemption and phases out by 105%
-//   md      Maryland: the 2011 credit, at most 16% of the estate above the exemption
-//   il      Illinois: the lesser of the 2011 credit and 40% of the estate above $4 million, each with the Illinois tax
-//           deducted from the estate it is computed on
-// Hawaii and Maryland let a couple use two exemptions; the others one.
 import table from '../data/state_death_taxes.json';
 
 type Brackets = number[][];
 interface EstateRule { exemption: number; method: string; brackets?: Brackets; indexed?: boolean; portable?: boolean }
 
-/** Tax on an amount under marginal brackets given as [start, rate] rows. */
 export function marginal(x: number, b: Brackets): number {
   let tax = 0;
   for (let i = 0; i < b.length; i++) {
@@ -27,7 +15,6 @@ export function marginal(x: number, b: Brackets): number {
 
 const credit2011 = (x: number) => marginal(Math.max(0, x - 60000), table.credit2011 as Brackets);
 
-/** Solves tax = f(estate - tax) for the states which deduct their own tax (Illinois). */
 function interrelated(f: (base: number) => number, estate: number): number {
   let t = 0;
   for (let i = 0; i < 60; i++) {
@@ -38,7 +25,6 @@ function interrelated(f: (base: number) => number, estate: number): number {
   return t;
 }
 
-/** State estate tax on an estate (dollars of the year of death); index is inflation since 2026. */
 export function stateEstateTax(state: string, estate: number, index: number, couple: boolean): number {
   const r = (table.estate as Record<string, EstateRule>)[state];
   if (!r) return 0;
@@ -60,7 +46,6 @@ export function stateEstateTax(state: string, estate: number, index: number, cou
   }
 }
 
-/** State inheritance tax the heirs pay, by their relationship; the estate is shared equally among them. */
 export function stateInheritanceTax(state: string, estate: number, heirs: 'children' | 'siblings' | 'others', count: number): number {
   const r = (table.inheritance as Record<string, Record<string, number[]>>)[state];
   if (!r) return 0;

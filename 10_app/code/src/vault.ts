@@ -1,7 +1,3 @@
-// Optional password protection of everything the app stores, in the browser only, the scheme of Bryce's other locked
-// pages: a key derived from the password with PBKDF2-SHA-256 (600,000 iterations, a random 16-byte salt per vault),
-// and AES-256-GCM with a fresh 12-byte nonce on each save. The password is never stored; the derived key lives in
-// memory while the app is open, and in local storage only when "Remember this device" is ticked.
 export const VAULT_KEY = 'horizon-vault';
 export const PLAIN_KEY = 'horizon-v1';
 const REMEMBER_KEY = 'horizon-key';
@@ -46,7 +42,6 @@ const readVault = (): VaultFile | null => {
   return raw ? (JSON.parse(raw) as VaultFile) : null;
 };
 
-/** Unlocks the vault with a password; false when the password is wrong. */
 export async function unlock(password: string, remember: boolean): Promise<boolean> {
   const f = readVault();
   if (!f) return false;
@@ -62,7 +57,6 @@ export async function unlock(password: string, remember: boolean): Promise<boole
   return true;
 }
 
-/** Unlocks with a key this device remembered; false when there is none or it no longer fits. */
 export async function unlockRemembered(): Promise<boolean> {
   const raw = localStorage.getItem(REMEMBER_KEY);
   const f = readVault();
@@ -79,7 +73,6 @@ export async function unlockRemembered(): Promise<boolean> {
   }
 }
 
-/** Turns protection on, or changes the password: the data is sealed under a new salt and key. */
 export async function setPassword(password: string, data: string): Promise<void> {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   sessionKey = await deriveKey(password, salt);
@@ -89,7 +82,6 @@ export async function setPassword(password: string, data: string): Promise<void>
   localStorage.removeItem(REMEMBER_KEY);
 }
 
-/** Turns protection off: the data is stored in the clear again. */
 export function removePassword(data: string): void {
   localStorage.setItem(PLAIN_KEY, data);
   localStorage.removeItem(VAULT_KEY);
@@ -98,7 +90,6 @@ export function removePassword(data: string): void {
   sessionSalt = null;
 }
 
-/** Removes this device's own copy of the plans (after they moved to an account); no reload. */
 export function clearDevice(): void {
   localStorage.removeItem(VAULT_KEY);
   localStorage.removeItem(REMEMBER_KEY);
@@ -113,7 +104,6 @@ export function lock(): void {
   location.reload();
 }
 
-/** Erases the vault when the password is lost; nothing can recover its contents. */
 export function erase(): void {
   localStorage.removeItem(VAULT_KEY);
   localStorage.removeItem(REMEMBER_KEY);
@@ -121,7 +111,6 @@ export function erase(): void {
   location.reload();
 }
 
-/** The storage the app's state persists through: sealed while a vault exists, plain otherwise. */
 export const vaultStorage = {
   getItem: async (name: string): Promise<string | null> => {
     const f = readVault();
@@ -131,7 +120,6 @@ export const vaultStorage = {
   },
   setItem: async (name: string, value: string): Promise<void> => {
     if (hasVault()) {
-      // Locked: never overwrite the sealed data with the empty state of a locked screen.
       if (!sessionKey || !sessionSalt) return;
       localStorage.setItem(VAULT_KEY, JSON.stringify(await seal(sessionKey, sessionSalt, value)));
       return;
@@ -143,7 +131,6 @@ export const vaultStorage = {
   },
 };
 
-/** An encrypted export: the same scheme, under the export password, as a file. */
 export async function sealExport(password: string, data: string): Promise<string> {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const key = await deriveKey(password, salt);

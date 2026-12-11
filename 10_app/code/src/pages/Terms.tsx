@@ -1,5 +1,3 @@
-// Horizon's Terms of Use: shown from the sign-in screen (a new account must accept them) and as a page of the app.
-// Change TERMS_DATE with any change of substance; the acceptance stored on a device names the date accepted.
 
 export const TERMS_DATE = 'November 23, 2026';
 export const TERMS_KEY = 'horizon-terms';

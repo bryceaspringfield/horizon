@@ -1,12 +1,9 @@
-// Everything the app keeps, in the browser's local storage only: plans, net-worth snapshots, and settings. Export and
-// import move it as one JSON file.
 import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { vaultStorage } from './vault';
 import { accountStorage, signedIn } from './account';
 
-/** Signed in: the account's encrypted copy on the server; otherwise this device's storage (a password vault or plain). */
 const appStorage = {
   getItem: (n: string) => (signedIn() ? accountStorage.getItem() : vaultStorage.getItem(n)),
   setItem: (n: string, v: string) => (signedIn() ? accountStorage.setItem(n, v) : vaultStorage.setItem(n, v)),
@@ -18,31 +15,22 @@ import type { Plan } from './engine/types';
 export interface Snapshot {
   id: string;
   date: string;
-  /** Balance of each account on that date, and any accounts not in a plan by name. */
   balances: Record<string, number>;
   note?: string;
 }
 
 export interface Settings {
-  /** The unit money amounts with a period are shown and entered in (Bryce, 2026-11-23); unset, each field's own. */
   amountUnit?: 'year' | 'month';
   realDollars: boolean;
-  /** 'auto' follows the device's light or dark setting. */
   theme: 'auto' | 'light' | 'dark';
   mcTrials: number;
   mcMethod: 'normal' | 'historicalBlocks' | 'backtest';
   dismissedLockTip?: boolean;
-  /** Set once the first-run setup (pages/Setup.tsx) built a plan or the user chose the example plan. */
   setupDone?: boolean;
-  /** The plan the app opens on and other plans compare against. */
   mainPlanId?: string;
-  /** Net worth charts count real assets (a home net of its mortgage). */
   chartRealAssets?: boolean;
-  /** Show every amount as dots (for a screen someone else can see). */
   hideAmounts?: boolean;
-  /** How tables label a year: the calendar year, or the UK (April) or Australian (July) tax year that starts in it. */
   yearAlignment?: 'calendar' | 'uk' | 'au';
-  /** The plugin API (plugins.ts): on, and the key a script must pass. */
   pluginsEnabled?: boolean;
   pluginKey?: string;
 }
@@ -69,8 +57,6 @@ interface AppState {
   redo: () => void;
 }
 
-// Undo and redo of plan edits, for this session: the plans before each edit (edits within 0.8 s count as one, so typing a
-// number is one step), up to 100 steps. Plans are replaced on every edit and never changed in place, so a step is a reference.
 const undoStack: Plan[][] = [], redoStack: Plan[][] = [];
 let lastEdit = 0, undoVersion = 0;
 const undoListeners = new Set<() => void>();
@@ -82,7 +68,6 @@ function remember(plans: Plan[]) {
   redoStack.length = 0;
   undoChanged();
 }
-/** Whether an edit can be undone or redone now (followed live). */
 export function useUndo(): { canUndo: boolean; canRedo: boolean } {
   useSyncExternalStore((f) => { undoListeners.add(f); return () => { undoListeners.delete(f); }; }, () => undoVersion, () => 0);
   return { canUndo: undoStack.length > 0, canRedo: redoStack.length > 0 };
@@ -107,7 +92,6 @@ export const useStore = create<AppState>()(
             fn(next);
             return next;
           });
-          // Plans following the main plan take its people, first year, and accounts after each edit of it.
           const main = plans.find((p) => p.id === st.settings.mainPlanId);
           if (main && main.id === st.activeId) {
             plans = plans.map((p) => (p.followsMain && p.id !== main.id
@@ -157,15 +141,12 @@ export const useStore = create<AppState>()(
       },
       importAll: (data) => set({ plans: data.plans.map(upgradePlan), snapshots: data.snapshots ?? [], settings: { ...(data.settings ?? get().settings), setupDone: true }, activeId: data.plans[0].id }),
     }),
-    // The state is read only after the login screen (main.tsx) unlocks a vault, or at once when there is none.
     {
       name: 'horizon-v1', storage: createJSONStorage(() => appStorage), skipHydration: true, version: 3,
       migrate: (state, version) => {
         const s = state as { plans?: Plan[]; settings?: { theme?: string; setupDone?: boolean } };
         s.plans?.forEach(upgradePlan);
-        // Auto became the default theme in version 3: Light, the old default, becomes Auto; a chosen Dark stays.
         if (version < 3 && s.settings?.theme === 'light') s.settings.theme = 'auto';
-        // The first-run setup came with version 3: plans stored before it are the user's own already.
         if (version < 3 && s.settings) s.settings.setupDone = true;
         return s as AppState;
       },
@@ -174,9 +155,7 @@ export const useStore = create<AppState>()(
 );
 
 const darkQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
-/** Whether the device asks for a dark look. */
 export const deviceDark = () => darkQuery?.matches ?? false;
-/** Whether the app shows dark now: the chosen theme, or the device's setting under Auto (followed live). */
 export function useDark(): boolean {
   const theme = useStore((s) => s.settings.theme);
   const device = useSyncExternalStore(

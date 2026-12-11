@@ -1,5 +1,3 @@
-// Things worth a look in a plan, found from the plan and its projection: shown on the dashboard, each with the page
-// which fixes it. A warning is a fact about the numbers entered; none of them is advice.
 import { foreignCurrencies, planCurrency } from './currency';
 import { missingEssentials } from './essentials';
 import type { Plan, Projection } from './types';
@@ -12,7 +10,6 @@ export function planWarnings(plan: Plan, proj: Projection): PlanWarning[] {
   const age = (year: number) => year - plan.people[0].birthYear;
   if (proj.depletionYear !== null) out.push({ level: 'problem', page: 'cashflow', text: `Money runs short in ${proj.depletionYear} (age ${age(proj.depletionYear)}): from then, the plan's expenses are not fully met.` });
   if (plan.expenses.length === 0 || (first && first.totalExpenses === 0 && plan.expenses.every((e) => e.amount === 0))) out.push({ level: 'problem', page: 'expenses', text: 'No spending is entered, so every result assumes none.' });
-  // SSDI ends when work pays over the substantial gainful activity limit ($1,690 a month in 2026, not blind)
   for (const ss of plan.socialSecurity) {
     if (!ss.ssdi) continue;
     const pay = proj.years[0] ? plan.incomes.filter((i) => i.ownerId === ss.ownerId && (i.kind === 'salary' || i.kind === 'selfEmployment')).reduce((t, i) => t + (proj.years[0].income[i.id] ?? 0), 0) : 0;

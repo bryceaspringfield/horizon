@@ -16,7 +16,6 @@ describe('credits', () => {
   });
   it('refunds up to $1,700 a child when the tax is lower than the credit', () => {
     const t = computeTax({ ...base, wages: 40000, children: 2 });
-    // Little income tax remains for the nonrefundable part; the refundable part is 15% of earned income above $2,500.
     expect(t.credits).toBeGreaterThan(3400);
   });
   it('pays the saver\'s credit at 50% below the first 2026 joint tier ($48,500)', () => {

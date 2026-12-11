@@ -1,5 +1,3 @@
-// Starting cost estimates for planned life events (Bryce, 2026-11-23): weddings by style and size, pregnancy and birth,
-// and adoption by route, each from a published figure, with the source beside it. The user can replace any estimate.
 
 export type WeddingStyle = 'courthouse' | 'small' | 'midsize' | 'large' | 'religious' | 'southAsian' | 'extravagant';
 export const WEDDING_STYLES: [WeddingStyle, string][] = [
@@ -17,7 +15,6 @@ export const WEDDING_SOURCES = [
   'Assumed, no published source: each extra day adds 30% and each extra location 15% (editable).',
 ];
 
-/** A wedding's estimated cost in today's dollars. */
 export function weddingCost(x: WeddingInputs): number {
   const perGuest = x.style === 'southAsian' ? 600 * Math.max(1, x.days) / 3 : x.style === 'extravagant' ? 600 : 292;
   let base: number;
@@ -35,7 +32,6 @@ export function weddingCost(x: WeddingInputs): number {
 export type BirthCover = 'employer' | 'medicaid' | 'uninsured';
 export const BIRTH_SOURCE = 'Peterson-KFF Health System Tracker, 2024 (employer plans, 2021 to 2023 claims): pregnancy, birth, and postpartum care $20,416 in all, $2,563 out of pocket for a vaginal birth and $3,071 for a cesarean; a newborn $5,820 in all, $475 out of pocket. Medicaid, which covers about 4 in 10 births, has little cost sharing.';
 
-/** The out-of-pocket cost of a pregnancy and birth, mother and newborn, in today's dollars. */
 export function birthCost(cover: BirthCover, cesarean: boolean): number {
   if (cover === 'medicaid') return 0;
   if (cover === 'uninsured') return 20416 + 5820;

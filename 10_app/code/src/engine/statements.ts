@@ -1,5 +1,3 @@
-// Bank and card statements (Bryce, 2026-11-23): CSV and OFX/QFX exports parsed in the browser into a spending log, each
-// transaction put in a card spending category by its merchant, duplicates dropped, and the log summed by month and category.
 import type { SpendCategory } from './cards';
 
 export interface Txn { id: string; date: string; description: string; amount: number; category: SpendCategory | 'income' | 'transfer'; source: string }
@@ -24,7 +22,6 @@ export function categorize(description: string, amount: number): Txn['category']
   return amount > 0 ? 'income' : 'other';
 }
 
-/** Splits one CSV line, honoring quoted fields with commas and doubled quotes. */
 function cells(line: string): string[] {
   const out: string[] = [];
   let cur = '', q = false;
@@ -49,7 +46,6 @@ const num = (s: string) => {
   return Number.isFinite(v) ? (neg ? -v : v) : NaN;
 };
 
-/** A date in ISO form (YYYY-MM-DD) from the forms statements use: 2026-11-03, 11/03/2026, 11/3/26, 20261103. */
 export function isoDate(s: string): string | null {
   const t = s.trim();
   let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
@@ -61,9 +57,6 @@ export function isoDate(s: string): string | null {
   return null;
 }
 
-/** Transactions of a CSV export: the header row names the date, description, and amount columns (or debit and credit).
- * Spending is negative. A card export listing purchases as positive amounts is flipped when most rows are positive and a
- * "payment" row is negative, as card issuers export them. */
 export function parseCsv(text: string, source: string): Txn[] {
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
   const hi = lines.findIndex((l) => /date/i.test(l) && /(amount|debit|credit)/i.test(l));
@@ -89,7 +82,6 @@ export function parseCsv(text: string, source: string): Txn[] {
   return rows;
 }
 
-/** Transactions of an OFX or QFX export (the format banks name Quicken or Money downloads). */
 export function parseOfx(text: string, source: string): Txn[] {
   const rows: Txn[] = [];
   for (const block of text.split(/<STMTTRN>/i).slice(1)) {
@@ -105,9 +97,6 @@ export function parseOfx(text: string, source: string): Txn[] {
   return rows;
 }
 
-/** Transactions of a PDF statement's text lines: a line starting with a date (MM/DD or MM/DD/YY[YY]) and ending with an
- * amount, a running balance after it dropped. The year comes from the date or the statement's first 20xx. Spending is
- * negative: a statement listing most rows as positive (a card's purchases) is flipped. */
 export function parsePdfLines(lines: string[], source: string): Txn[] {
   const year = (lines.join(' ').match(/\b20\d{2}\b/) ?? [String(new Date().getFullYear())])[0];
   const money = String.raw`\(?-?\$?[\d,]+\.\d{2}\)?-?`;
@@ -132,20 +121,17 @@ export function parsePdfLines(lines: string[], source: string): Txn[] {
 
 const key = (r: Txn) => r.date + '|' + r.amount.toFixed(2) + '|' + r.description.toLowerCase().slice(0, 40);
 
-/** Parses a file by its name and contents; unknown kinds give no transactions. */
 export function parseStatement(name: string, text: string): Txn[] {
   if (/\.(ofx|qfx)$/i.test(name) || /<OFX>/i.test(text)) return parseOfx(text, name);
   if (/\.csv$/i.test(name) || text.includes(',')) return parseCsv(text, name);
   return [];
 }
 
-/** The log with new transactions merged in, a transaction already held (same date, amount, and description) kept once. */
 export function mergeLog(log: Txn[], add: Txn[]): Txn[] {
   const seen = new Set(log.map(key));
   return [...log, ...add.filter((t) => !seen.has(key(t)) && seen.add(key(t)))].sort((a, b) => b.date.localeCompare(a.date));
 }
 
-/** Spending (positive dollars) by month and category, transfers and income left out. */
 export function spendingByMonth(log: Txn[]): Record<string, Partial<Record<string, number>>> {
   const out: Record<string, Partial<Record<string, number>>> = {};
   for (const t of log) {

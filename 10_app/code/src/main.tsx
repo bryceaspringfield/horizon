@@ -9,7 +9,6 @@ import { Terms, TERMS_DATE, TERMS_KEY } from './pages/Terms';
 import './install';
 import './styles.css';
 
-/** The sign-in screen (an account on Horizon's server, or this device only), the local vault's lock, then the app. */
 function Gate() {
   const [state, setState] = useState<'checking' | 'account' | 'locked' | 'open'>('checking');
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
@@ -20,10 +19,8 @@ function Gate() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [agree, setAgree] = useState(false);
-  // a new account starts empty unless its owner chooses to bring the plans saved on this device
   const [bring, setBring] = useState(false);
   const [terms, setTerms] = useState(false);
-  // Where a new user's plans are saved: Horizon's server (an account) or this device alone.
   const [where, setWhere] = useState<'server' | 'device'>('server');
   const onDevice = mode === 'signup' && where === 'device';
   const enter = async () => {
@@ -134,6 +131,5 @@ function Gate() {
   );
 }
 
-// Before the plans load, the sign-in screen follows the device's light or dark setting.
 document.documentElement.dataset.theme = deviceDark() ? 'dark' : 'light';
 createRoot(document.getElementById('root')!).render(<StrictMode><Gate /></StrictMode>);

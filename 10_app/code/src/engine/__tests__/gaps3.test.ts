@@ -1,5 +1,3 @@
-// ProjectionLab features, batch 3: flexible spending with discretionary shares, Coast FI, invested-assets, and debt-free
-// milestones, and the plan's warnings.
 import { describe, expect, it } from 'vitest';
 import { examplePlan } from '../defaults';
 import { simulate } from '../simulate';
@@ -15,7 +13,6 @@ describe('ProjectionLab features, batch 3', () => {
     const flex = simulate(structuredClone(p)).years;
     const at = (ys: typeof flex, y: number) => ys.find((r) => r.year === y)!;
     expect(at(flex, 2029).flexChange).toBeUndefined();
-    // the year after the crash, 40% of living expenses is discretionary and half of it is cut: a fifth less
     expect(at(flex, 2031).expenses.e_living / at(plain, 2031).expenses.e_living).toBeCloseTo(0.8);
     expect(at(flex, 2031).flexChange).toBeLessThan(0);
     expect(at(flex, 2031).expenses.e_health ?? 0).toBeCloseTo(at(plain, 2031).expenses.e_health ?? 0);

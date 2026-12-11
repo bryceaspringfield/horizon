@@ -84,7 +84,6 @@ describe('FIRE metrics and benefit estimate', () => {
     expect(f.coastFiNumber).toBeLessThan(f.fiNumber);
   });
   it('estimates a PIA from a steady salary through the 2026 bend points', () => {
-    // $60,000 for 35 years: AIME $5,000; PIA = 0.9*1,286 + 0.32*(5,000-1,286).
     expect(estimatePia(60000, 35)).toBeCloseTo(0.9 * 1286 + 0.32 * (5000 - 1286), 0);
   });
 });

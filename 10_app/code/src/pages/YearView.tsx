@@ -1,5 +1,3 @@
-// A year at a glance (ProjectionLab's home view, 2026-11-23): a slider picks a year; net worth and investable assets that
-// year, each split by kind of account, the household with each person's age, and the milestones ahead with how far off.
 import { useState } from 'react';
 import type { Account } from '../engine/types';
 import { useProjection } from '../useProjection';

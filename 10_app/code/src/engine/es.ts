@@ -1,16 +1,6 @@
-// Spanish taxes, 2026, from the consolidated laws on boe.es. Income tax (Ley 35/2006): the state general scale of article
-// 63 (9.5% to 24.5%) doubled for the reference regional scale (19% to 47% in all), the savings scale of article 66 (9.5% to
-// 15%, doubled: 19% to 30%), the personal minimum of article 57 (€5,550, €1,150 more over 65) taxed at the scale's own rates
-// and subtracted. Wealth tax (Ley 19/1991): €700,000 exempt (article 28), the main home's first €300,000 exempt, the state
-// scale of article 30 (0.2% to 3.5%), and the cap of article 31 (income and wealth tax together at most 60% of the income
-// tax base, the wealth tax cut by at most 80%). Employee social security 6.50% to €61,214.40 a year comes from secondary
-// sources, not yet the 2026 contribution order. Each person is taxed alone: a couple's income and wealth are split evenly.
-// Each region's own general scale is added to the state's when a region is chosen (the reference scale otherwise).
-// Not modeled: regional personal minimums and deductions, and regional wealth tax allowances.
 import { bracketTax, type TaxInput, type TaxResult } from './tax';
 import regionsData from '../data/es_regions.json';
 
-/** Each region's own scale for the general base (data/es_regions.json), added to the state scale. */
 export const ES_REGIONS = regionsData.regions as Record<string, number[][]>;
 
 const STATE_GENERAL = [[0, 0.095], [12450, 0.12], [20200, 0.15], [35200, 0.185], [60000, 0.225], [300000, 0.245]];
@@ -19,7 +9,6 @@ export const ES_GENERAL = STATE_GENERAL.map(([a, r]) => [a, 2 * r]);
 export const ES_SAVINGS = STATE_SAVINGS.map(([a, r]) => [a, 2 * r]);
 const WEALTH = [[0, 0.002], [167129.45, 0.003], [334252.88, 0.005], [668499.75, 0.009], [1336999.51, 0.013], [2673999.01, 0.017], [5347998.03, 0.021], [10695996.06, 0.035]];
 
-/** One person's income tax: the general base, the savings base, and the personal minimum (taken from the general base first). */
 export function esIncomeTax(general: number, savings: number, over65 = false, region?: string): number {
   const min = 5550 + (over65 ? 1150 : 0);
   const reg = region ? ES_REGIONS[region] : undefined;
@@ -30,7 +19,6 @@ export function esIncomeTax(general: number, savings: number, over65 = false, re
   return g + s;
 }
 
-/** One person's wealth tax before the cap, on net wealth and the main home's value. */
 export function esWealthTax(wealth: number, home = 0): number {
   return bracketTax(Math.max(0, wealth - Math.min(home, 300000) - 700000), WEALTH);
 }

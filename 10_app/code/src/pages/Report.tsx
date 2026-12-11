@@ -1,5 +1,3 @@
-// The plan report: a printable summary of the plan (its people, accounts, income, expenses, events, strategy, and
-// results), saved as a PDF through the browser's print dialog.
 import { useStore as useYearStore } from '../store';
 import { useMemo, useState } from 'react';
 import { netLegacy } from '../engine/estate';

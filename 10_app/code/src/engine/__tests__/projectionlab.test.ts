@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { importProjectionLab, isProjectionLabExport } from '../projectionlab';
 import { simulate } from '../simulate';
 
-// A file shaped as ProjectionLab's export is understood to be (no schema is published): current finances under
-// "today", and each plan's income, expenses, priorities, milestones, and variables.
 const file = {
   meta: { version: '4.0.0' },
   today: {

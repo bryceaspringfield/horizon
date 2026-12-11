@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addedValue, cardRewards } from '../cards';
 
-// Card rewards by category, caps, and bonus rates which end (Bryce, 2026-11-23).
 describe('card rewards', () => {
   const flat = { id: 'flat', rewards: [{ category: 'all' as const, rate: 0.02 }] };
   const groc = { id: 'groc', rewards: [{ category: 'groceries' as const, rate: 0.06, capYearly: 6000 }, { category: 'all' as const, rate: 0.01 }] };

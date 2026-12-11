@@ -1,16 +1,5 @@
-// German income tax, 2026. The tariff of § 32a EStG (gesetze-im-internet.de/estg/__32a.html): nothing to €12,348, two
-// progressive zones to €69,878, then 42% and from €277,826 45%; couples filing jointly pay twice the tax on half their
-// income (splitting). The solidarity surcharge (SolzG §§ 3-4): 5.5% of income tax above €20,350 (€40,700 jointly), at most
-// 11.9% of the excess. Employee social insurance, half of each rate (2026 ceilings €101,400 for pension 18.6% and
-// unemployment 2.6%, €69,750 for health 14.6% plus the 2.9% average add-on and care 3.6%), is deducted before income tax,
-// with the €1,230 work-expense allowance. A statutory pension starting in 2026 is 84% taxable. Investment income above the
-// €1,000 saver's allowance a person pays the flat 25% plus the surcharge (26.375%). Church tax (8% of income tax in Bavaria
-// and Baden-Wuerttemberg, 9% elsewhere) applies to members; on investment income the flat rate becomes 25% / (1 + 0.25 x the
-// church rate), per § 32d (1) EStG. Employees without children pay 0.6% more for care insurance. The pensions' work-expense
-// allowance is the €102 of § 9a EStG.
 import type { TaxInput, TaxResult } from './tax';
 
-/** Income tax by § 32a EStG for one taxable income (2026), rounded down to the euro. */
 export function deTariff(income: number): number {
   const x = Math.floor(Math.max(0, income));
   let t: number;
@@ -22,13 +11,11 @@ export function deTariff(income: number): number {
   return Math.floor(t);
 }
 
-/** The solidarity surcharge on an income tax (single, or joint for a couple). */
 export function deSoli(tax: number, joint: boolean): number {
   const free = joint ? 40700 : 20350;
   return tax <= free ? 0 : Math.min(0.055 * tax, 0.119 * (tax - free));
 }
 
-/** One employee's share of social insurance on a year's wages (2026). */
 export function deSocial(wages: number, childless = false): number {
   const w = Math.max(0, wages);
   return Math.min(w, 101400) * (0.093 + 0.013) + Math.min(w, 69750) * (0.0875 + 0.018 + (childless ? 0.006 : 0));
@@ -39,7 +26,6 @@ export function deTax(t: TaxInput): TaxResult {
   const church = t.deChurch ?? 0;
   const wages = t.wages + t.selfEmployment, social = n * deSocial(wages / n, !!t.deChildless);
   const capital = t.interest + t.qualifiedDividends + Math.max(0, t.longTermGains);
-  // § 9a EStG: €102 a person off pensions (§ 22 Nr. 1, the statutory pension here), at most the pension's taxable part
   const pensions = 0.84 * t.socialSecurity, pensionAllowance = Math.min(pensions, 102 * n);
   const taxable = Math.max(0, wages - Math.min(wages, 1230 * n) - social - t.preTaxDeductions + t.otherOrdinary + pensions - pensionAllowance);
   const income = joint ? 2 * deTariff(taxable / 2) : deTariff(taxable);

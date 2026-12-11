@@ -1,9 +1,3 @@
-// Import from ProjectionLab: reads the JSON file of its "Export Data" action (Account Settings, Data) into Horizon plans.
-//
-// ProjectionLab publishes no schema for the file, so this reader is tolerant: each value is looked up under the several
-// names seen for it, a missing value takes Horizon's default, and everything which did not come across is listed in the
-// report shown after the import. One Horizon plan is built for each ProjectionLab plan; all share the people and the
-// current accounts, assets, and debts (ProjectionLab's "Current Finances").
 import { examplePlan, uid } from './defaults';
 import { estimatePia } from './retirement';
 import type { Account, AccountKind, Expense, ExpenseKind, FilingStatus, Income, IncomeKind, Milestone, Person, Plan } from './types';
@@ -12,16 +6,13 @@ import type { DateRef } from './dates';
 type Obj = Record<string, unknown>;
 export interface ImportReport {
   plans: Plan[];
-  /** What came across, as counts by kind. */
   imported: { label: string; count: number }[];
-  /** Items left out or changed, each with the reason. */
   notes: string[];
 }
 
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const obj = (v: unknown): Obj => (isObj(v) ? v : {});
 const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter(isObj) : isObj(v) && Array.isArray(v.events) ? v.events.filter(isObj) : []);
-/** The first of the keys with a finite number (a numeric string counts). */
 function num(o: Obj, ...keys: string[]): number | undefined {
   for (const k of keys) {
     const v = o[k];
@@ -34,19 +25,14 @@ function str(o: Obj, ...keys: string[]): string | undefined {
   for (const k of keys) if (typeof o[k] === 'string' && o[k] !== '') return o[k] as string;
   return undefined;
 }
-/** A rate written as 7 or as 0.07. */
 const rate = (n: number | undefined): number | undefined => (n === undefined ? undefined : Math.abs(n) > 1 ? Math.round(n * 1e6) / 1e8 : n);
 const slug = (s: string | undefined) => (s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 
-/** A start or end given as a full date (YYYY-MM-DD), kept as an exact point (engine/dates.ts). */
 const exactDate = (v: unknown): DateRef | undefined => {
   const w = obj(v), d = typeof v === 'string' ? v : typeof w.value === 'string' ? w.value : '';
   return /^\d{4}-\d{2}-\d{2}$/.test(d) && !d.endsWith('-01-01') ? { kind: 'date', date: d } : undefined;
 };
 
-/** A ProjectionLab 5 export (one envelope of documents: currentFinances with people and accounts keyed by id, plans,
- * settings) in the earlier shape the importer reads: today's people, savings, investments, assets with their loans, and
- * debts. Archived accounts are left out; a loan secured by an asset (securedByAssetId) becomes that asset's loan. */
 function fromV5(data: unknown): unknown {
   const docs = obj(obj(data).documents);
   if (!isObj(docs.currentFinances)) return data;
@@ -66,7 +52,6 @@ function fromV5(data: unknown): unknown {
   return { ...obj(data), today, plans: Array.isArray(docs.plans) ? docs.plans : [] };
 }
 
-/** Whether a file looks like a ProjectionLab export (the earlier shape, or version 5's envelope of documents). */
 export function isProjectionLabExport(data: unknown): boolean {
   const d = obj(fromV5(data));
   return isObj(d.today) && Array.isArray(d.plans) && d.plans.some((p) => isObj(p) && (isObj(p.income) || isObj(p.expenses) || isObj(p.variables)));
@@ -97,7 +82,6 @@ const kindOf = <K>(table: [RegExp, K][], fallback: K, ...texts: (string | undefi
   return fallback;
 };
 
-/** Amounts a year from an amount and its frequency. */
 function yearly(amount: number, frequency: string | undefined): { amount: number; once: boolean } {
   const f = slug(frequency);
   if (/once|onetime|single/.test(f)) return { amount, once: true };
@@ -112,7 +96,6 @@ export function importProjectionLab(data: unknown, year = new Date().getFullYear
   const counts = new Map<string, number>();
   const count = (label: string, n = 1) => counts.set(label, (counts.get(label) ?? 0) + n);
 
-  // People: "me" and, for a couple, "spouse".
   const birth = (age: number | undefined, by: number | undefined, fallback: number) => by ?? (age !== undefined ? year - Math.round(age) : fallback);
   const couple = /couple|married|partner/.test(slug(str(today, 'partnerStatus', 'relationshipStatus'))) || num(today, 'spouseAge', 'spouseBirthYear', 'partnerAge') !== undefined;
   const people = [{ id: 'p1', name: str(today, 'yourName', 'name', 'firstName') ?? 'You', birthYear: birth(num(today, 'age', 'yourAge'), num(today, 'birthYear', 'yourBirthYear'), year - 35), lifeExpectancy: 92 }];
@@ -121,7 +104,6 @@ export function importProjectionLab(data: unknown, year = new Date().getFullYear
   count('people', people.length);
   const owner = (o: Obj) => (couple && /spouse|partner/.test(slug(str(o, 'owner', 'person'))) ? 'p2' : 'p1');
 
-  // Current finances: savings, investments, assets (with the loan on each), and debts.
   const none = { stocks: 0, bonds: 0, cash: 0 };
   const accounts: Account[] = [];
   const ids = new Map<string, string>();
@@ -175,7 +157,6 @@ export function importProjectionLab(data: unknown, year = new Date().getFullYear
     const planName = str(p, 'name', 'title') ?? `ProjectionLab plan ${index + 1}`;
     const note = (s: string) => notes.push(`${planName}: ${s}`);
 
-    // Milestones first, since income and expense dates may point at them.
     const milestoneYear = new Map<string, number>();
     const milestones: Milestone[] = [];
     let retireAge: number | undefined;
@@ -201,7 +182,6 @@ export function importProjectionLab(data: unknown, year = new Date().getFullYear
     }
     if (!milestones.some((m) => m.kind === 'financialIndependence')) milestones.unshift({ id: 'm_fi', name: 'Financial independence', kind: 'financialIndependence' });
 
-    /** A start or end point (a keyword, a date, a year, an age, or a milestone) as a calendar year. */
     const when = (v: unknown, o: Obj): number | undefined => {
       if (typeof v === 'number') return v > 1900 ? v : undefined;
       if (typeof v === 'string') return /^\d{4}/.test(v) ? Number(v.slice(0, 4)) : undefined;
@@ -256,7 +236,6 @@ export function importProjectionLab(data: unknown, year = new Date().getFullYear
     }
     if (expenses.length === 0) note('no expenses were found; add your spending on the Expenses page.');
 
-    // Cash-flow priorities: workplace contributions go onto the owner's salary; IRA, Roth IRA, and HSA amounts onto the strategy.
     let ira = 0, rothIra = 0, hsa = 0;
     for (const pr of list(p.priorities)) {
       const name = str(pr, 'name', 'title') ?? str(pr, 'type') ?? 'Priority';
@@ -310,10 +289,6 @@ export function importProjectionLab(data: unknown, year = new Date().getFullYear
   return { plans, imported: [...counts].map(([label, c]) => ({ label, count: c })), notes: [...new Set(notes)] };
 }
 
-// ---- Export to ProjectionLab (Bryce, 2026-11-23: data moves both ways) ----
-// A plan in ProjectionLab's export layout (meta, today, plans, progress), the inverse of importProjectionLab: people and
-// accounts go to "today", incomes, expenses, contributions, milestones, and rates to the plan; points in time are dates,
-// milestones, or ages; amounts are yearly in today's dollars.
 
 const PL_ACCOUNT: Partial<Record<AccountKind, string>> = { taxable: 'taxable', traditional: '401k', roth: 'roth-ira', hsa: 'hsa', college529: '529' };
 const PL_INCOME: Partial<Record<IncomeKind, string>> = { salary: 'salary', selfEmployment: 'self-employment', rental: 'rental-income', pension: 'pension', annuity: 'annuity', windfall: 'windfall', rsu: 'rsu', bonus: 'bonus' };

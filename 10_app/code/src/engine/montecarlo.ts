@@ -1,6 +1,3 @@
-// Many paths of returns and inflation through one plan: random paths from the plan's assumptions (normal returns
-// with the stock-bond correlation), random paths drawn from history (blocks of consecutive years, so crashes and
-// recoveries stay together), and every historical start year in sequence (a backtest).
 import { assumptionAt } from './assumptions';
 import history from '../data/returns.json';
 import { lastYear, simulate } from './simulate';
@@ -29,32 +26,23 @@ export interface MonteCarloResult {
   method: Method;
   trials: number;
   successRate: number;
-  /** Liquid net worth by year in today's dollars, as percentiles across trials. */
   bands: Band[];
-  /** Share of trials still funded at the end of each year. */
   survival: { year: number; share: number }[];
   endingReal: { p10: number; p50: number; p90: number };
-  /** Backtests: each start year's outcome. */
   starts?: { start: number; success: boolean; endingReal: number }[];
-  /** The same percentile bands for other measures, in today's dollars: total net worth, spending, and income. */
   metricBands: Record<McMetric, Band[]>;
-  /** Each trial's outcome, by kind: lasting with no cuts, lasting only with flexible-spending cuts, or running short
-   * before 70, from 70 to 84, or at 85 or later (the first person's age). Shares of all trials. */
   outcomes: { key: string; label: string; share: number; success: boolean }[];
 }
 
 export type McMetric = 'liquid' | 'netWorth' | 'expenses' | 'income';
 export const MC_METRICS: [McMetric, string][] = [['liquid', 'Invested assets'], ['netWorth', 'Net worth'], ['expenses', 'Spending'], ['income', 'Income']];
 
-/** The grade of a chance of success (Success Rates): Excellent from 95%, Good from 85%, Fair from 75%, Needs attention
- * from 50%, else At risk; the cut points can be set. */
 export function grade(rate: number, cuts: number[] = [0.95, 0.85, 0.75, 0.5]): { label: string; tone: 'good' | 'ok' | 'bad' } {
   const labels = ['Excellent', 'Good', 'Fair', 'Needs attention'];
   for (let i = 0; i < cuts.length; i++) if (rate >= cuts[i]) return { label: labels[i], tone: i < 2 ? 'good' : 'ok' };
   return { label: 'At risk', tone: 'bad' };
 }
 
-/** A small seeded generator, so a run repeats exactly. */
 export function rng(seed: number) {
   let s = seed >>> 0 || 1;
   return () => {
@@ -79,7 +67,6 @@ export function normalPath(plan: Plan, n: number, rand: () => number): ReturnPat
   const rho = a.correlation;
   for (let i = 0; i < n; i++) {
     const z1 = gaussian(rand), z2 = gaussian(rand), z3 = gaussian(rand);
-    // each year's means follow the horizon bands (engine/assumptions.ts)
     p.stocks.push(Math.max(-0.95, assumptionAt(a, 'stocks', i) + a.volatility.stocks * z1));
     p.bonds.push(Math.max(-0.5, assumptionAt(a, 'bonds', i) + a.volatility.bonds * (rho * z1 + Math.sqrt(1 - rho * rho) * z2)));
     p.cash.push(Math.max(-0.02, assumptionAt(a, 'cash', i) + a.volatility.cash * z3));
@@ -100,7 +87,6 @@ export function blockPath(n: number, rand: () => number, block = 5): ReturnPath 
   return p;
 }
 
-/** History from one start year, wrapping to 1928 after the last year. */
 export function sequencePath(start: number, n: number): ReturnPath {
   const p: ReturnPath = { stocks: [], bonds: [], cash: [], inflation: [] };
   const k = Math.max(0, years.findIndex((h) => h.year === start));
@@ -149,7 +135,6 @@ export function runMonteCarlo(plan: Plan, method: Method, trials = 1000, seed = 
     survival.push({ year, share: runs.filter((r) => r.proj.depletionYear === null || r.proj.depletionYear > year).length / runs.length });
   }
   const ending = real.map((r) => r[r.length - 1] ?? 0).sort((x, y) => x - y);
-  // other measures, deflated the same way
   const measure = (f: (y: (typeof runs)[0]['proj']['years'][0]) => number): Band[] => {
     const cols = runs.map(({ proj, path }) => { let k = 1; return proj.years.map((y, i) => { const v = f(y) / k; k *= 1 + path.inflation[i]; return v; }); });
     return Array.from({ length: n }, (_, i) => {

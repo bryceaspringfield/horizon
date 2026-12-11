@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { examplePlan } from '../defaults';
 
-// The store persists to localStorage, which the test environment lacks: a map stands in.
 const mem = new Map<string, string>();
 vi.stubGlobal('localStorage', { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => mem.set(k, v), removeItem: (k: string) => mem.delete(k) });
 

@@ -1,6 +1,3 @@
-// ProjectionLab features added in batch 2: a home sale's gain and exclusion, the mortgage debt limit, Medigap, a benefit
-// COLA modifier, the qualified share of dividends, gifts out of the plan, bonus income, the self-employed health
-// deduction, solo 401(k) and SEP contributions, and the dependent care credit.
 import { describe, expect, it } from 'vitest';
 import { examplePlan } from '../defaults';
 import { simulate } from '../simulate';
@@ -23,7 +20,6 @@ describe('ProjectionLab features, batch 2', () => {
     const home = { id: 'home', name: 'Home', kind: 'asset' as const, ownerId: 'p1', balance: 900000, allocation: { stocks: 0, bonds: 0, cash: 0 }, appreciation: 0, realEstate: true, saleYear: 2026 };
     p.accounts.push({ ...home, costBasis: 300000, sellingCosts: 0.06, primaryResidence: true });
     const sold = year(p, 2026);
-    // gain: 900,000 less 6% costs less 300,000 = 546,000; a single owner excludes 250,000
     expect(sold.taxes.assetGain).toBeCloseTo(546000);
     expect(sold.taxes.homeExclusion).toBe(250000);
     expect(sold.taxes.capitalGains).toBeGreaterThan(40000);
@@ -40,7 +36,6 @@ describe('ProjectionLab features, batch 2', () => {
     p.incomes[0].amount = 500000; p.deductions = { itemize: true, propertyTaxRate: 0, charity: 0 };
     const full = year(p, 2026).taxes.deduction;
     p.deductions.mortgageDebtLimit = 750000;
-    // half the interest is left out: the debt is twice the limit (interest runs on the balance after the year's payment)
     const cut = full - year(p, 2026).taxes.deduction;
     expect(cut).toBeGreaterThan(43000);
     expect(cut).toBeLessThan(45100);
@@ -91,7 +86,6 @@ describe('ProjectionLab features, batch 2', () => {
     expect(plain.taxes.taxableIncome - health.taxes.taxableIncome).toBeGreaterThan(9000);
     p.incomes[0].contributionRate = 0.1; p.incomes[0].employerContributionRate = 0.2;
     const solo = year(p, 2026);
-    // a deferral of 15,000 and an employer contribution of 30,000 reach the traditional account
     expect(solo.contributions.a_401k).toBeCloseTo(45000);
     expect(health.taxes.taxableIncome - solo.taxes.taxableIncome).toBeGreaterThan(35000);
     expect(solo.taxes.fica).toBeCloseTo(plain.taxes.fica);

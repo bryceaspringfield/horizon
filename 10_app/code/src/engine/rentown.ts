@@ -1,7 +1,3 @@
-// Rent or buy (ProjectionLab's rent vs. own, 2026-11-23): two households with the same budget. The buyer pays the down
-// payment and closing costs, the mortgage, property tax, insurance, and upkeep, and owns the home's equity less selling
-// costs; the renter pays rent and invests what the buyer spends beyond it (the down payment at the start, and each year's
-// difference after). Both in nominal dollars; the result is each path's wealth by year and the first year buying is ahead.
 
 export interface RentOwnInputs {
   price: number; downShare: number; closingShare: number; rate: number; termYears: number;
@@ -26,7 +22,6 @@ export function rentVsOwn(x: RentOwnInputs): { years: RentOwnYear[]; breakEven: 
       balance -= pay - interest; paid += pay;
     }
     const owning = paid + value * x.propertyTaxRate + x.insuranceYearly + value * x.upkeepRate;
-    // the renter invests the difference when owning costs more, and draws on it when renting costs more
     invested = invested * (1 + x.investReturn) + (owning - rent);
     value *= 1 + x.appreciation;
     rent *= 1 + x.rentGrowth;

@@ -1,6 +1,3 @@
-// Essentials a plan's expenses should cover (Bryce, 2026-11-23: "reminders to include essentials in expected expenses").
-// Each is matched by the names and types of the plan's expenses; a missing one is offered with a starting estimate: a US
-// household's yearly average from the BLS Consumer Expenditure Survey, 2023 (rounded), for the user to replace.
 import type { Expense, ExpenseKind, Plan } from './types';
 
 export interface Essential { key: string; name: string; kind: ExpenseKind; match: RegExp; kinds?: ExpenseKind[]; yearly: number; note: string }
@@ -22,14 +19,11 @@ export const ESSENTIALS: Essential[] = [
 const DAY_TO_DAY = new Set(['groceries', 'phone', 'internet', 'clothing', 'personal']);
 const covers = (e: Expense, x: Essential) => x.match.test(e.name) || (x.kinds ?? []).includes(e.kind);
 
-/** The essentials which no expense of the plan covers, matched by name and type; a catch-all living expense covers the
- * day-to-day ones (groceries, phone, clothing, personal care) and is noted as such. */
 export function missingEssentials(plan: Plan): Essential[] {
   const catchAll = plan.expenses.some((e) => e.kind === 'living' && /living|general|everyday|day-to-day|household/i.test(e.name));
   return ESSENTIALS.filter((x) => !(catchAll && DAY_TO_DAY.has(x.key)) && !plan.expenses.some((e) => covers(e, x)));
 }
 
-/** A plan expense for an essential, at its starting estimate, from the plan's first year. */
 export function essentialExpense(x: Essential, startYear: number, id: string): Expense {
   return { id, name: x.name, kind: x.kind, amount: x.yearly, growth: 0, startYear } as Expense;
 }

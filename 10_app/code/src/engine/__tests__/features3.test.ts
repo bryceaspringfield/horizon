@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { examplePlan as example } from '../defaults';
 
-// these tests check mechanics on flat assumptions: the horizon bands (engine/assumptions.ts) are left out
 const examplePlan = (...args: Parameters<typeof example>) => { const p = example(...args); delete p.assumptions.horizons; return p; };
 import { simulate } from '../simulate';
 import { computeTax } from '../tax';
@@ -22,7 +21,6 @@ describe('accounts', () => {
   });
   it('pays a taxable account\'s dividends out as income without reinvesting them', () => {
     const p = base();
-    // A second brokerage account, which surplus pay (sent to the first) never reaches.
     p.accounts.push({ id: 't2', name: 'Dividend fund', kind: 'taxable', ownerId: 'p1', balance: 100000, costBasis: 100000, allocation: { stocks: 1, bonds: 0, cash: 0 }, dividendsPaidOut: true });
     const y = at(p, 2026);
     const paid = 100000 * p.assumptions.dividendYield;
@@ -67,7 +65,6 @@ describe('transfers and gifts', () => {
 describe('taxes', () => {
   it('takes the 20% QBI deduction below the threshold, and none above the phase-in range', () => {
     const low = computeTax({ ...tax0, selfEmployment: 100000 });
-    // 20% of business income less half its tax, capped at 20% of taxable income before the deduction.
     const se = 100000 * 0.9235 * 0.062;
     expect(low.qbi).toBeCloseTo(Math.min(0.2 * (100000 - se), 0.2 * (100000 - se - 16100)), 2);
     const high = computeTax({ ...tax0, selfEmployment: 400000 });

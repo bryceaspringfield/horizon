@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { examplePlan } from '../defaults';
 import { expandEvents, simulate } from '../simulate';
 
-// Paycheck deductions, dated raises, and a salary frozen until a year (Bryce, 2026-11-23).
 const run = (plan: ReturnType<typeof examplePlan>) => simulate(expandEvents(structuredClone(plan))).years;
 
 describe('pay', () => {

@@ -1,6 +1,3 @@
-// The first-run setup: the answers a new user gives (pages/Setup.tsx) and the plan built from them.
-// A plan starts from the example plan's assumptions and strategy defaults, with every person, account, income, and
-// expense replaced by the user's own.
 import { expectedDeathDate } from './lifespan';
 import { examplePlan, uid } from './defaults';
 import { estimatePia } from './retirement';
@@ -10,14 +7,11 @@ export interface SetupPerson {
   name: string;
   birthYear: number;
   salary: number;
-  /** Share of salary saved in a workplace plan, the employer's match of each dollar, and the match's ceiling. */
   contributionRate: number;
   employerMatch: number;
   matchLimit: number;
   retirementAge: number;
-  /** Monthly Social Security benefit at full retirement age, today's dollars; 0 means estimate it from the salary. */
   socialSecurity: number;
-  /** Pre-tax retirement accounts (401(k), 403(b), traditional IRA) and Roth accounts. */
   traditional: number;
   roth: number;
 }
@@ -30,19 +24,16 @@ export interface SetupAnswers {
   state: string;
   cash: number;
   brokerage: number;
-  /** What the brokerage holdings cost; 0 means unknown, taken as three quarters of the balance. */
   brokerageBasis: number;
   hsa: number;
   ownsHome: boolean;
   homeValue: number;
   mortgageBalance: number;
   mortgageRate: number;
-  /** Monthly principal and interest. */
   mortgagePayment: number;
   otherDebt: number;
   otherDebtRate: number;
   otherDebtPayment: number;
-  /** Yearly spending, without the mortgage, debt payments, and taxes. */
   living: number;
   rothIra: number;
   hsaContribution: number;
@@ -63,14 +54,12 @@ export function blankAnswers(year = new Date().getFullYear()): SetupAnswers {
   };
 }
 
-/** The monthly benefit used for a person: their own figure, or an estimate from a career at today's salary. */
 export function setupBenefit(p: SetupPerson): number {
   if (p.socialSecurity > 0) return p.socialSecurity;
   return Math.round(estimatePia(p.salary, Math.max(0, Math.min(35, p.retirementAge - 22))));
 }
 
 export function planFromAnswers(a: SetupAnswers, year = new Date().getFullYear()): Plan {
-  // a blank age or retirement age falls back to a neutral value (the setup asks for both); a blank state stays blank
   for (const p of [a.you, a.partner]) { if (!p.birthYear) p.birthYear = year - 30; if (!p.retirementAge) p.retirementAge = 65; }
   const base = examplePlan(year);
   const people = [{ id: 'p1', a: a.you, fallback: 'You' }, ...(a.hasPartner ? [{ id: 'p2', a: a.partner, fallback: 'Partner' }] : [])];
@@ -85,7 +74,6 @@ export function planFromAnswers(a: SetupAnswers, year = new Date().getFullYear()
   }
   for (const { id, a: p, fallback } of people) {
     const who = people.length > 1 ? (p.name || fallback) + ': ' : '';
-    // A person with a salary keeps a workplace account even at a zero balance, since their contributions go there.
     if (p.traditional > 0 || p.salary > 0) {
       accounts.push({ id: 'a_trad_' + id, name: who + '401(k) and traditional IRA', kind: 'traditional', ownerId: id, balance: p.traditional, allocation: invested, fee: 0.001 });
     }

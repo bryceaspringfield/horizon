@@ -1,5 +1,3 @@
-// The first-run setup: six short steps which build the user's own plan (engine/setup.ts), with the example plan one
-// click away on every step. Shown by App until settings.setupDone is set.
 import { useState } from 'react';
 import statesJson from '../data/states.json';
 import { examplePlan } from '../engine/defaults';
@@ -13,7 +11,6 @@ import { ProjectionLabButton } from './ImportPL';
 const STEPS = ['About you', 'Income and retirement', 'Savings and investments', 'Home and debts', 'Spending and saving', 'Review'];
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
 
-/** Opens the app on the plan; the user's own plan becomes the main plan, the example stays unmarked. */
 function finish(plan: Plan, own: boolean) {
   useStore.setState((st) => ({ plans: [plan], activeId: plan.id, compareIds: [], settings: { ...st.settings, setupDone: true, mainPlanId: own ? plan.id : undefined } }));
   window.scrollTo(0, 0);

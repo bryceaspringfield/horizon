@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { foodMonthly, groceriesYearly } from '../food';
 
-// Groceries from each person's food plan (2026-11-23).
 describe('groceries', () => {
   it('prices one adult with the one-person adjustment', () => {
     expect(groceriesYearly([{ age: 30, sex: 'male', plan: 'moderate' }])).toBe(Math.round(398.9 * 1.2 * 12));

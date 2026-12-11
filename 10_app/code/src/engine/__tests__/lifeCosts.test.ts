@@ -3,7 +3,6 @@ import { examplePlan } from '../defaults';
 import { adoptionCost, birthCost, weddingCost } from '../lifeCosts';
 import { expandEvents, simulate } from '../simulate';
 
-// Planned life events: weddings, births, adoptions (Bryce, 2026-11-23).
 describe('life event costs', () => {
   it('estimates weddings by style, size, place, days, and locations', () => {
     expect(weddingCost({ style: 'midsize', guests: 0, days: 1, locations: 1, destination: 'home' })).toBe(27200);

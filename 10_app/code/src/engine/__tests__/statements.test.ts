@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mergeLog, parseCsv, parseOfx, spendingByMonth } from '../statements';
 
-// Statement upload (Bryce, 2026-11-23): CSV and OFX exports into a categorized, deduplicated spending log.
 describe('statements', () => {
   it('reads a bank CSV with debit and credit columns', () => {
     const csv = 'Posted Date,Description,Debit,Credit\n11/03/2026,"TRADER JOE\'S #512, BOSTON",54.20,\n11/04/2026,PAYROLL ACME,,2500.00\n11/05/2026,STARBUCKS,6.10,\n';

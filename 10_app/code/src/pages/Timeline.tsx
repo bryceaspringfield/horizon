@@ -1,6 +1,3 @@
-// Life in months and years (ProjectionLab's "Your life in months", 2026-11-23): a grid of every month of a person's life,
-// past months shaded and today marked, with the plan's events, milestones, retirement, and expected death on their
-// months; a list of how many months lie behind and ahead of each; and one row a year with ages and the year's marks.
 import { useState } from 'react';
 import { yearOf } from '../engine/dates';
 import { useProjection } from '../useProjection';

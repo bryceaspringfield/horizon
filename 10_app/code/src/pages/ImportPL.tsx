@@ -1,5 +1,3 @@
-// Import from ProjectionLab (engine/projectionlab.ts): the file button, and the report of the last import, shown above
-// the page until dismissed.
 import { useSyncExternalStore } from 'react';
 import { importProjectionLab, isProjectionLabExport, type ImportReport } from '../engine/projectionlab';
 import { useStore } from '../store';
@@ -8,7 +6,6 @@ let report: ImportReport | null = null;
 const listeners = new Set<() => void>();
 const setReport = (r: ImportReport | null) => { report = r; listeners.forEach((f) => f()); };
 
-/** Reads a ProjectionLab export and adds its plans; `replace` drops the plans here first (the first-run setup). */
 async function run(file: File, replace: boolean) {
   try {
     const data = JSON.parse(await file.text());

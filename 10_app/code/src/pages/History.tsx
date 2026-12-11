@@ -1,4 +1,3 @@
-// Net worth history (2026-11-23): tracked balances by date, ranges, the change, and the latest composition (engine/history.ts).
 import { useState } from 'react';
 import { RANGES, history, snapshotNow, type Range } from '../engine/history';
 import { useStore } from '../store';

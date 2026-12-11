@@ -1,5 +1,3 @@
-// The pages reading the projection: the dashboard, net worth and cash-flow charts, taxes, Monte Carlo, plan
-// comparison, progress against the plan, and the year-by-year table.
 import { YearView } from './YearView';
 import { MC_METRICS, grade, type McMetric } from '../engine/montecarlo';
 import { useDark } from '../store';
@@ -41,7 +39,6 @@ export function Dashboard() {
     const saved = Object.values(y.contributions).reduce((t, v) => t + v, 0);
     return gross > 0 ? saved / gross : 0;
   })();
-  // A quick 300-trial Monte Carlo for the gauge; the Monte Carlo page runs the full version.
   const mc = useMemo(() => runMonteCarlo(plan, 'normal', 300, 7), [plan]);
   const pctOk = mc.successRate;
   const tone = pctOk >= 0.85 ? 'var(--good)' : pctOk >= 0.7 ? 'var(--warn)' : 'var(--bad)';
@@ -96,7 +93,6 @@ export function NetWorthChart({ hero }: { hero?: boolean }) {
   const { plan, proj, adj, real } = useProjection();
   const withReal = useStore((s) => s.settings.chartRealAssets !== false);
   const setSettings = useStore((s) => s.setSettings);
-  // Without real assets: no home or other asset, and no debt secured by one.
   const counts = (a: (typeof plan.accounts)[0]) => withReal || !(a.kind === 'asset' || (a.kind === 'debt' && a.securedBy));
   const kinds: AccountKind[] = ['cash', 'taxable', 'traditional', 'roth', 'hsa', 'college529', 'asset', 'debt'];
   const area = (color: string) => ({ color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: color + 'cc' }, { offset: 1, color: color + '33' }] } });
@@ -154,7 +150,6 @@ export function CashFlowPage() {
   const links: { source: string; target: string; value: number }[] = [];
   const add = (source: string, target: string, v: number) => { if (v > 1) links.push({ source, target, value: Math.round(adj(v, i)) }); };
   for (const [id, v] of Object.entries(y.income)) add(name(id), 'Cash flow', v);
-  // Medicare premiums withheld from the Social Security check: the check reaches cash flow net, the premium is counted once
   const withheld = Math.min(y.socialSecurity, y.expenses['__medicare'] ?? 0);
   add('Social Security', 'Cash flow', y.socialSecurity - withheld);
   add('Social Security', 'Medicare (withheld from Social Security)', withheld);
@@ -180,7 +175,6 @@ export function CashFlowPage() {
       <Chart height={520} option={{
         tooltip: { trigger: 'item', valueFormatter: (v: number) => money(v) },
         series: [{ type: 'sankey', data: nodes, links, nodeGap: 14, left: 8, right: 210, top: 10, bottom: 10, emphasis: { focus: 'adjacency' }, lineStyle: { color: 'gradient', curveness: 0.5, opacity: 0.35 },
-          // plain labels in the theme's text color (an outline blurred them), each with its amount, and room on the right for long names
           label: { color: dark ? '#e8eaf4' : '#1d2033', fontSize: 13, fontWeight: 500, textBorderWidth: 0, textShadowBlur: 0, lineHeight: 17,
             formatter: (p: { name: string; value: number }) => p.name + '\n{v|' + money(p.value) + '}', rich: { v: { color: dark ? '#9aa1bb' : '#6b7185', fontSize: 12, fontWeight: 400 } } } }],
       }} />
@@ -326,7 +320,6 @@ export function ComparePage() {
   const chosenIds = useStore((s) => s.compareIds);
   const mainId = useStore((s) => s.settings.mainPlanId);
   const activeId = useStore((s) => s.activeId);
-  // Nothing chosen yet: the main plan beside the open one.
   const compareIds = useMemo(() => (chosenIds.length ? chosenIds : [...new Set([mainId, activeId].filter((x): x is string => !!x))]), [chosenIds, mainId, activeId]);
   const setCompare = useStore((s) => s.setCompare);
   const real = useStore((s) => s.settings.realDollars);
