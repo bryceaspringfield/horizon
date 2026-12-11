@@ -7,7 +7,7 @@ import { convertCurrencies } from './currency';
 import { outOfPocket } from './coverage';
 import { acaLimit, acaNetPremium, bracketTop, computeTax, estateTax, medicarePremium, rules, rulesFor, rulesTiers, zeroGainsTop } from './tax';
 import { benefitAtClaim, rmdStartAge, spousalAtClaim } from './retirement';
-import type { Person, Step, Account, Income, Plan, Projection, ReturnPath, WithdrawalStep, YearResult } from './types';
+import type { Person, Step, Account, Income, LifeEvent, Plan, Projection, ReturnPath, WithdrawalStep, YearResult } from './types';
 
 const ONE_TIME = new Set(['windfall', 'accountBonus', 'settlement']);
 export const SS_COLA: Record<number, number> = { 2026: 0.028, 2027: 0.036 };
@@ -150,6 +150,164 @@ export function simulate(plan: Plan, path: ReturnPath = meanPath(plan)): Project
   return simulateOnce(plan, path, plan.strategy.autoRoth ? rothSplit(plan) : undefined);
 }
 
+function indexAtYear(plan: Plan, indexAt: Record<number, number>, yr: number): number {
+  return indexAt[yr] ?? Math.pow(1 + plan.assumptions.inflation, yr - plan.startYear);
+}
+
+function sinceRules(plan: Plan, indexAt: Record<number, number>, y: number, index: number): number {
+  return index / indexAtYear(plan, indexAt, rulesFor(y).year);
+}
+
+function lastMove(plan: Plan, y: number) {
+  let move: Extract<LifeEvent, { kind: 'move' }> | undefined, at = -Infinity;
+  for (const e of plan.events ?? []) if (e.kind === 'move' && e.year <= y && e.year > at) { move = e; at = e.year; }
+  return move;
+}
+
+function stateIn(plan: Plan, y: number) {
+  const m = lastMove(plan, y);
+  return m ? m.state : plan.assumptions.state;
+}
+
+function localIn(plan: Plan, y: number) {
+  const m = lastMove(plan, y);
+  return m ? m.local : plan.assumptions.local;
+}
+
+function amountIn(plan: Plan, indexAt: Record<number, number>, y: number, index: number, it: { amount: number; growth: number; startYear: number; steps?: Step[]; nominal?: boolean; indexFrom?: number }, inflationAdjusted = true) {
+  const indexOf = (yr: number) => indexAtYear(plan, indexAt, yr);
+  if (!it.steps?.length && !it.indexFrom) {
+    if (it.nominal) return it.amount * (inflationAdjusted ? index / indexOf(it.startYear) : 1) * Math.pow(1 + it.growth, y - it.startYear);
+    return it.amount * (inflationAdjusted ? index : 1) * Math.pow(1 + it.growth, y - plan.startYear);
+  }
+  const at = (st: Step) => (st.date ? yearOf(st.date) : st.year);
+  const value = (amount: number, from: number, nominal: boolean, stepped: boolean) => {
+    let infl = inflationAdjusted ? index : 1;
+    if (inflationAdjusted && nominal) infl = index / indexOf(Math.floor(from));
+    if (inflationAdjusted && it.indexFrom) infl = y < it.indexFrom ? (nominal ? 1 : indexOf(plan.startYear)) : index / indexOf(it.indexFrom);
+    return amount * infl * Math.pow(1 + it.growth, y - (stepped || nominal ? Math.floor(from) : plan.startYear));
+  };
+  const steps = [...(it.steps ?? [])].sort((p, q) => at(p) - at(q));
+  let cur = value(it.amount, it.startYear, !!it.nominal, false);
+  for (const st of steps) if (at(st) <= y) cur = value(st.amount, at(st), st.nominal ?? !!it.nominal, true);
+  const inside = steps.filter((st) => at(st) > y && at(st) < y + 1);
+  if (!inside.length) return cur;
+  let total = 0, prev = y, amt = cur;
+  for (const st of inside) {
+    total += amt * (at(st) - prev);
+    amt = value(st.amount, at(st), st.nominal ?? !!it.nominal, true); prev = at(st);
+  }
+  return total + amt * (y + 1 - prev);
+}
+
+function allocationAt(plan: Plan, x: Account, age: number): Account['allocation'] {
+  const gp = plan.strategy.glidePath;
+  if (!gp?.enabled || x.kind === 'cash') return x.allocation;
+  const w = x.allocation, tot = w.stocks + w.bonds + w.cash || 1;
+  const s0 = w.stocks / tot;
+  const t = Math.max(0, Math.min(1, (age - gp.startAge) / Math.max(1, gp.endAge - gp.startAge)));
+  const stocks = s0 + (gp.endStocks - s0) * t;
+  return { stocks, bonds: Math.max(0, 1 - stocks - w.cash / tot), cash: w.cash / tot };
+}
+
+function household(plan: Plan, y: number, departed: Set<string>, retiredBy: Set<string>) {
+  const a = plan.assumptions, s = plan.strategy;
+  const ages: Record<string, number> = {};
+  for (const p of plan.people) ages[p.id] = y - p.birthYear;
+  const home = (p: Person) => (!p.joins || y >= Math.floor(yearOf(p.joins))) && (!p.leaves || y < Math.floor(yearOf(p.leaves)));
+  const alive = plan.people.filter((p) => ages[p.id] <= p.lifeExpectancy && !departed.has(p.id) && home(p));
+  const coupleIds = plan.people.slice(0, 2).map((p) => p.id);
+  const couple = alive.filter((p) => coupleIds.includes(p.id));
+  const others = alive.filter((p) => !coupleIds.includes(p.id));
+  let status: 'mfj' | 'hoh' | 'single' = couple.length === 2 && a.filingStatus === 'mfj' ? 'mfj' : a.filingStatus === 'hoh' ? 'hoh' : 'single';
+  const isAlive = (id: string) => alive.some((p) => p.id === id);
+  const working = (id: string) => isAlive(id) && ages[id] < (s.retirementAge[id] ?? 200) && !retiredBy.has(id);
+  let kids = 0, otherDeps = 0, students = 0, kidsUnder13 = 0;
+  for (const c of plan.events ?? []) {
+    if (c.kind !== 'child') continue;
+    const age = y - c.year;
+    if (age >= 0 && age < 17) kids++;
+    if (age >= 0 && age < 13) kidsUnder13++;
+    else if (age >= 17 && age < 18) otherDeps++;
+    else if (age >= 18 && age < 18 + c.collegeYears && c.collegeYearly > 0) { otherDeps++; if (age < 22) students++; }
+  }
+  if (departed.size > 0 && status === 'single' && kids + otherDeps > 0) status = 'hoh';
+  return { ages, alive, coupleIds, couple, others, status, isAlive, working, kids, otherDeps, students, kidsUnder13 };
+}
+
+function socialSecurity(plan: Plan, y: number, index: number, ssIndex: number, departed: Set<string>, couple: Array<Person>, coupleIds: Array<string>, others: Array<Person>) {
+  const a = plan.assumptions;
+  const ssByPerson: Record<string, number> = {};
+  const ssdiMedicare: Record<string, number> = {};
+  for (const ss of plan.socialSecurity) if (ss.ssdi && ss.ssdiOnset) ssdiMedicare[ss.ownerId] = Math.floor(yearOf(ss.ssdiOnset) + 5 / 12 + 2);
+  for (const ss of plan.socialSecurity) {
+    const p = plan.people.find((q) => q.id === ss.ownerId);
+    if (!p || departed.has(ss.ownerId)) continue;
+    if (ss.ssdi && ss.ssdiOnset) {
+      const from = yearOf(ss.ssdiOnset) + 5 / 12;
+      const sh = shareOfYear(y, from, Infinity);
+      if (sh > 0) ssByPerson[ss.ownerId] = ss.pia * 12 * sh * ssIndex * Math.pow(1 + (a.benefitCola ?? 0), y - plan.startYear);
+      continue;
+    }
+    const claimYear = p.birthYear + ss.claimAge;
+    if (y >= claimYear) ssByPerson[ss.ownerId] = benefitAtClaim(ss.pia, ss.claimAge) * 12 * ssIndex * Math.pow(1 + (a.benefitCola ?? 0), y - plan.startYear);
+  }
+  if (couple.length === 2 && a.filingStatus === 'mfj') {
+    for (const ss of plan.socialSecurity.filter((s) => coupleIds.includes(s.ownerId))) {
+      const other = plan.socialSecurity.find((o) => o.ownerId !== ss.ownerId && coupleIds.includes(o.ownerId));
+      if (!other || ssByPerson[ss.ownerId] === undefined || ssByPerson[other.ownerId] === undefined) continue;
+      const spousal = spousalAtClaim(other.pia, ss.claimAge) * 12 * index;
+      ssByPerson[ss.ownerId] = Math.max(ssByPerson[ss.ownerId], spousal);
+    }
+  }
+  const coupleSs = coupleIds.map((id) => ssByPerson[id] ?? 0);
+  const ssTotal = (couple.length === 2 ? coupleSs.reduce((t, v) => t + v, 0) : Math.max(0, ...coupleSs))
+    + others.reduce((t, p) => t + (ssByPerson[p.id] ?? 0), 0);
+  return { ssTotal, ssdiMedicare };
+}
+
+function requiredDraws(plan: Plan, accounts: Array<Account>, state: State, withdrawals: Record<string, number>, y: number, ages: Record<string, number>, isAlive: (id: string) => boolean, seppAmount: number) {
+  const s = plan.strategy;
+  let rmd = 0;
+  for (const x of accounts) {
+    if (x.kind !== 'traditional' || !isAlive(x.ownerId)) continue;
+    const p = plan.people.find((q) => q.id === x.ownerId)!;
+    const age = ages[p.id];
+    if (age < rmdStartAge(p.birthYear)) continue;
+    const divisor = (rules.rmdUniformLifetime as Record<string, number>)[String(Math.min(age, 120))] ?? 2;
+    const amt = Math.max(0, state.balance[x.id]) / divisor;
+    state.balance[x.id] -= amt;
+    withdrawals[x.id] = (withdrawals[x.id] ?? 0) + amt;
+    rmd += amt;
+  }
+  for (const x of accounts) {
+    if (!x.inheritedYear || y < x.inheritedYear || state.balance[x.id] <= 0) continue;
+    const left = x.inheritedYear + 10 - y;
+    const amt = left <= 0 ? state.balance[x.id] : state.balance[x.id] / (left + 1);
+    state.balance[x.id] -= amt;
+    withdrawals[x.id] = (withdrawals[x.id] ?? 0) + amt;
+    rmd += amt;
+  }
+  if (s.sepp?.enabled && y >= s.sepp.startYear) {
+    const owner = plan.people[0];
+    const age0 = s.sepp.startYear - owner.birthYear;
+    if (y === s.sepp.startYear) {
+      const bal = accounts.filter((x) => x.kind === 'traditional' && !x.inheritedYear).reduce((t, x) => t + Math.max(0, state.balance[x.id]), 0);
+      seppAmount = loanPayment(bal, 0.05, Math.max(10, 85 - age0));
+    }
+    const until = Math.max(s.sepp.startYear + 4, owner.birthYear + 60);
+    if (y <= until && seppAmount > 0) {
+      let left = seppAmount;
+      for (const x of accounts) {
+        if (x.kind !== 'traditional' || x.inheritedYear || left <= 0) continue;
+        const take = Math.min(left, Math.max(0, state.balance[x.id]));
+        state.balance[x.id] -= take; withdrawals[x.id] = (withdrawals[x.id] ?? 0) + take; left -= take; rmd += take;
+      }
+    }
+  }
+  return { rmd, seppAmount };
+}
+
 function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, number>): Projection {
   expandEvents(plan);
   const a = plan.assumptions;
@@ -201,24 +359,8 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
   let guardrailRate: number | null = null;
   const indexAt: Record<number, number> = {};
   const magiBy: Record<number, number> = {};
-  const sinceRules = (y: number, index: number) => {
-    const ry = rulesFor(y).year;
-    const at = indexAt[ry] ?? Math.pow(1 + a.inflation, ry - plan.startYear);
-    return index / at;
-  };
   const dd = plan.deductions ?? { itemize: false, propertyTaxRate: 0, charity: 0 };
   const hc = plan.healthcare ?? { medicare: false, partDBase: 0, aca: false, acaBenchmark: 0 };
-
-  const stateIn = (y: number) => {
-    let st = a.state, at = -Infinity;
-    for (const e of plan.events ?? []) if (e.kind === 'move' && e.year <= y && e.year > at) { st = e.state; at = e.year; }
-    return st;
-  };
-  const localIn = (y: number) => {
-    let lt = a.local, at = -Infinity;
-    for (const e of plan.events ?? []) if (e.kind === 'move' && e.year <= y && e.year > at) { lt = e.local; at = e.year; }
-    return lt;
-  };
   const childEvents = (plan.events ?? []).filter((e) => e.kind === 'child' || e.kind === 'birth' || e.kind === 'adoption');
   const separations = (plan.events ?? []).flatMap((e) => (e.kind === 'separation' ? [e] : []));
   const departed = new Set<string>();
@@ -226,42 +368,8 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
   const matchLedger: Record<string, { year: number; amount: number }[]> = {};
   let ukLumpUsed = 0; // UK tax-free pension cash taken so far, against the lump sum allowance
   let expenseFactor = 1;
-  const indexOf = (yr: number) => indexAt[yr] ?? Math.pow(1 + a.inflation, yr - plan.startYear);
-  const amountIn = (y: number, index: number, it: { amount: number; growth: number; startYear: number; steps?: Step[]; nominal?: boolean; indexFrom?: number }, inflationAdjusted = true) => {
-    if (!it.steps?.length && !it.indexFrom) {
-      if (it.nominal) return it.amount * (inflationAdjusted ? index / indexOf(it.startYear) : 1) * Math.pow(1 + it.growth, y - it.startYear);
-      return it.amount * (inflationAdjusted ? index : 1) * Math.pow(1 + it.growth, y - plan.startYear);
-    }
-    const at = (st: Step) => (st.date ? yearOf(st.date) : st.year);
-    const value = (amount: number, from: number, nominal: boolean, stepped: boolean) => {
-      let infl = inflationAdjusted ? index : 1;
-      if (inflationAdjusted && nominal) infl = index / indexOf(Math.floor(from));
-      if (inflationAdjusted && it.indexFrom) infl = y < it.indexFrom ? (nominal ? 1 : indexOf(plan.startYear)) : index / indexOf(it.indexFrom);
-      return amount * infl * Math.pow(1 + it.growth, y - (stepped || nominal ? Math.floor(from) : plan.startYear));
-    };
-    const steps = [...(it.steps ?? [])].sort((p, q) => at(p) - at(q));
-    let cur = value(it.amount, it.startYear, !!it.nominal, false);
-    for (const st of steps) if (at(st) <= y) cur = value(st.amount, at(st), st.nominal ?? !!it.nominal, true);
-    const inside = steps.filter((st) => at(st) > y && at(st) < y + 1);
-    if (!inside.length) return cur;
-    let total = 0, prev = y, amt = cur;
-    for (const st of inside) {
-      total += amt * (at(st) - prev);
-      amt = value(st.amount, at(st), st.nominal ?? !!it.nominal, true); prev = at(st);
-    }
-    return total + amt * (y + 1 - prev);
-  };
   const retiredBy = new Set<string>();
   let seppAmount = 0;
-  const gp = s.glidePath;
-  const allocationAt = (x: Account, age: number): Account['allocation'] => {
-    if (!gp?.enabled || x.kind === 'cash') return x.allocation;
-    const w = x.allocation, tot = w.stocks + w.bonds + w.cash || 1;
-    const s0 = w.stocks / tot;
-    const t = Math.max(0, Math.min(1, (age - gp.startAge) / Math.max(1, gp.endAge - gp.startAge)));
-    const stocks = s0 + (gp.endStocks - s0) * t;
-    return { stocks, bonds: Math.max(0, 1 - stocks - w.cash / tot), cash: w.cash / tot };
-  };
 
   for (let y = plan.startYear, i = 0; y <= end; y++, i++) {
     indexAt[y] = index;
@@ -279,32 +387,13 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
         if (opening[x.id] !== undefined) opening[x.id] *= e.keepShare;
       }
     }
-    const ri = sinceRules(y, index);
+    const ri = sinceRules(plan, indexAt, y, index);
     const lim = rulesFor(y).rules.limits;
     const healthIndex = index * Math.pow(1.015, y - plan.startYear);
-    const ages: Record<string, number> = {};
-    for (const p of plan.people) ages[p.id] = y - p.birthYear;
-    const home = (p: Person) => (!p.joins || y >= Math.floor(yearOf(p.joins))) && (!p.leaves || y < Math.floor(yearOf(p.leaves)));
-    const alive = plan.people.filter((p) => ages[p.id] <= p.lifeExpectancy && !departed.has(p.id) && home(p));
+    const { ages, alive, coupleIds, couple, others, status, isAlive, working, kids, otherDeps, students, kidsUnder13 } = household(plan, y, departed, retiredBy);
     if (householdStart === null) householdStart = Math.max(1, alive.length);
     if (alive.length === 0) break;
-    const coupleIds = plan.people.slice(0, 2).map((p) => p.id);
-    const couple = alive.filter((p) => coupleIds.includes(p.id));
-    const others = alive.filter((p) => !coupleIds.includes(p.id));
-    let status: 'mfj' | 'hoh' | 'single' = couple.length === 2 && a.filingStatus === 'mfj' ? 'mfj' : a.filingStatus === 'hoh' ? 'hoh' : 'single';
-    const isAlive = (id: string) => alive.some((p) => p.id === id);
-    const working = (id: string) => isAlive(id) && ages[id] < (s.retirementAge[id] ?? 200) && !retiredBy.has(id);
-    const residence = stateIn(y);
-    let kids = 0, otherDeps = 0, students = 0, kidsUnder13 = 0;
-    for (const c of childEvents) {
-      if (c.kind !== 'child') continue;
-      const age = y - c.year;
-      if (age >= 0 && age < 17) kids++;
-      if (age >= 0 && age < 13) kidsUnder13++;
-      else if (age >= 17 && age < 18) otherDeps++;
-      else if (age >= 18 && age < 18 + c.collegeYears && c.collegeYearly > 0) { otherDeps++; if (age < 22) students++; }
-    }
-    if (departed.size > 0 && status === 'single' && kids + otherDeps > 0) status = 'hoh';
+    const residence = stateIn(plan, y);
 
     const income: Record<string, number> = {};
     const contributions: Record<string, number> = {};
@@ -338,7 +427,7 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       if (ONE_TIME.has(inc.kind) && !inc.start && y !== inc.startYear) continue;
       const evs = (plan.events ?? []).filter((e) => (e.kind === 'careerBreak' || e.kind === 'payChange') && e.personId === inc.ownerId);
       if ((inc.kind === 'salary' || inc.kind === 'selfEmployment') && evs.some((e) => e.kind === 'careerBreak' && y >= e.year && y <= e.endYear)) continue;
-      let amt = amountIn(y, index, inc, inc.inflationAdjusted) * share;
+      let amt = amountIn(plan, indexAt, y, index, inc, inc.inflationAdjusted) * share;
       if (inc.kind === 'salary' || inc.kind === 'selfEmployment') for (const e of evs) if (e.kind === 'payChange' && y >= e.year) amt *= e.factor;
       if (inc.kind === 'salary' && inc.bonusRate) amt *= 1 + inc.bonusRate;
       income[inc.id] = amt;
@@ -422,72 +511,12 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
     }
     const deferredPreTax = preTax;
 
-    let ssTotal = 0;
-    const ssByPerson: Record<string, number> = {};
-    const ssdiMedicare: Record<string, number> = {};
-    for (const ss of plan.socialSecurity) if (ss.ssdi && ss.ssdiOnset) ssdiMedicare[ss.ownerId] = Math.floor(yearOf(ss.ssdiOnset) + 5 / 12 + 2);
-    for (const ss of plan.socialSecurity) {
-      const p = plan.people.find((q) => q.id === ss.ownerId);
-      if (!p || departed.has(ss.ownerId)) continue;
-      if (ss.ssdi && ss.ssdiOnset) {
-        const from = yearOf(ss.ssdiOnset) + 5 / 12;
-        const sh = shareOfYear(y, from, Infinity);
-        if (sh > 0) ssByPerson[ss.ownerId] = ss.pia * 12 * sh * ssIndex * Math.pow(1 + (a.benefitCola ?? 0), y - plan.startYear);
-        continue;
-      }
-      const claimYear = p.birthYear + ss.claimAge;
-      if (y >= claimYear) ssByPerson[ss.ownerId] = benefitAtClaim(ss.pia, ss.claimAge) * 12 * ssIndex * Math.pow(1 + (a.benefitCola ?? 0), y - plan.startYear);
-    }
-    if (couple.length === 2 && a.filingStatus === 'mfj') {
-      for (const ss of plan.socialSecurity.filter((s) => coupleIds.includes(s.ownerId))) {
-        const other = plan.socialSecurity.find((o) => o.ownerId !== ss.ownerId && coupleIds.includes(o.ownerId));
-        if (!other || ssByPerson[ss.ownerId] === undefined || ssByPerson[other.ownerId] === undefined) continue;
-        const spousal = spousalAtClaim(other.pia, ss.claimAge) * 12 * index;
-        ssByPerson[ss.ownerId] = Math.max(ssByPerson[ss.ownerId], spousal);
-      }
-    }
-    const coupleSs = coupleIds.map((id) => ssByPerson[id] ?? 0);
-    ssTotal = (couple.length === 2 ? coupleSs.reduce((t, v) => t + v, 0) : Math.max(0, ...coupleSs))
-      + others.reduce((t, p) => t + (ssByPerson[p.id] ?? 0), 0);
 
-    let rmd = 0;
-    for (const x of accounts) {
-      if (x.kind !== 'traditional' || !isAlive(x.ownerId)) continue;
-      const p = plan.people.find((q) => q.id === x.ownerId)!;
-      const age = ages[p.id];
-      if (age < rmdStartAge(p.birthYear)) continue;
-      const divisor = (rules.rmdUniformLifetime as Record<string, number>)[String(Math.min(age, 120))] ?? 2;
-      const amt = Math.max(0, state.balance[x.id]) / divisor;
-      state.balance[x.id] -= amt;
-      withdrawals[x.id] = (withdrawals[x.id] ?? 0) + amt;
-      rmd += amt;
-    }
+    const { ssTotal, ssdiMedicare } = socialSecurity(plan, y, index, ssIndex, departed, couple, coupleIds, others);
 
-    for (const x of accounts) {
-      if (!x.inheritedYear || y < x.inheritedYear || state.balance[x.id] <= 0) continue;
-      const left = x.inheritedYear + 10 - y;
-      const amt = left <= 0 ? state.balance[x.id] : state.balance[x.id] / (left + 1);
-      state.balance[x.id] -= amt;
-      withdrawals[x.id] = (withdrawals[x.id] ?? 0) + amt;
-      rmd += amt;
-    }
-    if (s.sepp?.enabled && y >= s.sepp.startYear) {
-      const owner = plan.people[0];
-      const age0 = s.sepp.startYear - owner.birthYear;
-      if (y === s.sepp.startYear) {
-        const bal = accounts.filter((x) => x.kind === 'traditional' && !x.inheritedYear).reduce((t, x) => t + Math.max(0, state.balance[x.id]), 0);
-        seppAmount = loanPayment(bal, 0.05, Math.max(10, 85 - age0));
-      }
-      const until = Math.max(s.sepp.startYear + 4, owner.birthYear + 60);
-      if (y <= until && seppAmount > 0) {
-        let left = seppAmount;
-        for (const x of accounts) {
-          if (x.kind !== 'traditional' || x.inheritedYear || left <= 0) continue;
-          const take = Math.min(left, Math.max(0, state.balance[x.id]));
-          state.balance[x.id] -= take; withdrawals[x.id] = (withdrawals[x.id] ?? 0) + take; left -= take; rmd += take;
-        }
-      }
-    }
+    const drawn = requiredDraws(plan, accounts, state, withdrawals, y, ages, isAlive, seppAmount);
+    let rmd = drawn.rmd;
+    seppAmount = drawn.seppAmount;
     for (const x of accounts) {
       if (x.kind !== 'asset' || !x.rent || state.balance[x.id] <= 0) continue;
       const net = x.rent * index * (1 - (x.vacancy ?? 0)) * (1 - (x.rentalCosts ?? 0));
@@ -516,7 +545,7 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       } else if (y < e.startYear || y > stop) continue;
       if (e.everyYears && e.everyYears > 1 && (y - e.startYear) % Math.round(e.everyYears) !== 0) continue;
       const hhScale = e.scalesWithHousehold ? Math.sqrt(Math.max(1, alive.length) / (householdStart ?? 1)) : 1;
-      let amt = eShare * (e.incomeShare ? e.incomeShare * ((e.incomeBasis === 'all' ? Object.values(income).reduce((t, v) => t + v, 0) + ssTotal : wages + selfEmp)) : amountIn(y, index, e));
+      let amt = eShare * (e.incomeShare ? e.incomeShare * ((e.incomeBasis === 'all' ? Object.values(income).reduce((t, v) => t + v, 0) + ssTotal : wages + selfEmp)) : amountIn(plan, indexAt, y, index, e));
       if (!e.id.startsWith('ev_sup_')) amt *= expenseFactor;
       amt *= hhScale;
       if (e.sharedWith) amt /= 1 + Math.max(0, e.sharedWith);
@@ -741,7 +770,7 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
         hsaPenaltyBase: hsaOwner && ages[hsaOwner] < 65 ? hsaOver : 0, flatRate, serviceBusiness, foreign,
         earlyWithdrawals: e + xEarly, over65: alive.filter((p) => ages[p.id] >= 65).length, state: residence,
         itemize: dd.itemize, itemizedOther: mortgageInterest + charity, propertyTax,
-        children: kids, otherDependents: otherDeps, collegeStudents: students, local: localIn(y),
+        children: kids, otherDependents: otherDeps, collegeStudents: students, local: localIn(plan, y),
         childrenUnder13: kidsUnder13, dependentCare: careCost, isoSpread, country: a.taxCountry, province: a.province, extraIncomeRate: a.extraIncomeRate, extraGainsRate: a.extraGainsRate, auNoCover: a.auNoCover, ukLumpLeft: 268275 * Math.max(1, couple.length) - ukLumpUsed, deChurch: a.deChurch, deChildless: a.deChildless ?? (childEvents.length === 0 && plan.people.length <= 2), esRegion: a.esRegion, scotland: a.scotland, ukLumpSum: a.ukLumpSum, over60: alive.filter((p) => ages[p.id] >= 60).length, over67: alive.filter((p) => ages[p.id] >= 67).length, box2,
         ...(a.taxCountry === 'ES' ? {
           wealthCash: accounts.filter((x) => x.kind === 'cash' || x.kind === 'taxable' || (x.kind === 'asset' && !x.realEstate)).reduce((s2, x) => s2 + Math.max(0, state.balance[x.id]), 0),
@@ -829,7 +858,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
     let fromTrad = 0, gains = 0, early = 0, withdrawn = 0, tax = computeTaxNow(0, 0, 0);
     let shortfall = 0;
     const credit: Record<string, number> = {};
-    const outflows = totalExpenses + (voluntary - (preTax - deferredPreTax)) + (voluntary > 0 ? 0 : 0);
     const cashOut = totalExpenses + voluntary;
     for (let pass = 0; pass < 8; pass++) {
       const deficit = cashOut + tax.total - inflows - withdrawn;
@@ -852,7 +880,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
       early += got.early;
       tax = computeTaxNow(fromTrad, gains, early);
     }
-    void outflows;
 
     function shieldRoom(drawnNow: number): number {
       const t = computeTaxNow(fromTrad + drawnNow, gains, early);
@@ -965,7 +992,7 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
     let investmentReturn = 0;
     for (const x of accounts) {
       if (LIQUID.includes(x.kind)) {
-        const r = portfolioReturn(x, path, i, allocationAt(x, ages[x.ownerId] ?? 0));
+        const r = portfolioReturn(x, path, i, allocationAt(plan, x, ages[x.ownerId] ?? 0));
         const gain = Math.max(0, state.balance[x.id]) * r;
         state.balance[x.id] += gain;
         investmentReturn += gain;
