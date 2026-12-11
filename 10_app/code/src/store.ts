@@ -12,7 +12,7 @@ const appStorage = {
   setItem: (n: string, v: string) => (signedIn() ? accountStorage.setItem(n, v) : vaultStorage.setItem(n, v)),
   removeItem: (n: string) => (signedIn() ? accountStorage.removeItem() : vaultStorage.removeItem(n)),
 };
-import { emptyPlan, examplePlan, uid, upgradePlan } from './engine/defaults';
+import { emptyPlan, uid, upgradePlan } from './engine/defaults';
 import type { Plan } from './engine/types';
 
 export interface Snapshot {

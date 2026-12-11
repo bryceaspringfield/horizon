@@ -741,7 +741,7 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
     if (retired && s.spending !== 'expenses') {
       const portfolio = liquid(state, accounts, y, (id) => ages[id]);
       const living = plan.expenses.filter((e) => e.kind === 'living').reduce((t, e) => t + (expenses[e.id] ?? 0), 0);
-      let target = living;
+      let target: number;
       if (s.spending === 'fixedPercent') target = portfolio * s.spendingRate;
       else if (s.spending === 'vpw') {
         // Variable percentage withdrawal: the payment which spends the portfolio to zero over the years left at the
@@ -1009,7 +1009,6 @@ function simulateOnce(plan: Plan, path: ReturnPath, rothByYear?: Record<number, 
             if (x.kind === 'hsa') hsaDrawn += take;
             amount += take;
           }
-          left -= want;
         }
         return { amount, traditional, gains: g, early: e };
       }
